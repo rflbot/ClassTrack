@@ -201,5 +201,71 @@
         seekBadge.textContent = `Search jump: ${Math.round(performance.now() - t0)} ms`;
     };
 
+    // 7. Multimodal Keyword Search (UC-03 — FR-3.3 & FR-3.4)
+    const searchInput = document.getElementById('searchInput');
+    const searchBtn = document.getElementById('searchBtn');
+    const searchMeta = document.getElementById('searchMeta');
+    const searchResultsList = document.getElementById('searchResultsList');
+    const runOcrBtn = document.getElementById('runOcrBtn');
+    const ocrStatusText = document.getElementById('ocrStatusText');
+
+    function highlightTerm(text, query) {
+        const safe = (text || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return safe.replace(new RegExp(`(${escaped})`, 'gi'), '<mark>$1</mark>');
+    }
+
+    async function executeSearch() {
+        const q = searchInput.value.trim();
+        if (q.length < 2 || q.length > 50) {
+            showToast('Enter between 2 and 50 characters to search.', 'warn');
+            return;
+        }
+
+        const t0 = performance.now();
+        try {
+            const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/search?q=${encodeURIComponent(q)}`);
+            const results = await res.json();
+            const ms = Math.round(performance.now() - t0);
+
+            searchMeta.textContent = `${results.length} result${results.length === 1 ? '' : 's'} found in ${ms} ms`;
+
+            if (!results.length) {
+                searchResultsList.innerHTML = `<div class="card" style="color:var(--text-muted); font-size:0.88rem;">No matches found in board text or spoken audio.</div>`;
+                return;
+            }
+
+            searchResultsList.innerHTML = results.map(r => {
+                const isBoard = r.resultType === 'Board';
+                const badgeClass = isBoard ? 'badge-board' : 'badge-audio';
+                return `
+                    <button class="search-result-card" onclick="window.classTrackSeekTo(${r.timestampOffset})">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
+                            <span class="badge ${badgeClass}">${r.resultType} • ${formatMMSS(r.timestampOffset)}</span>
+                            <span style="font-size:0.75rem; color:var(--accent);">Jump &rarr;</span>
+                        </div>
+                        <div style="font-size:0.88rem; line-height:1.45;">${highlightTerm(r.matchedText, q)}</div>
+                    </button>
+                `;
+            }).join('');
+        } catch (err) {
+            showToast('Search failed.', 'error');
+        }
+    }
+
+    searchBtn.addEventListener('click', executeSearch);
+    searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') executeSearch(); });
+
+    runOcrBtn.addEventListener('click', async () => {
+        runOcrBtn.disabled = true;
+        runOcrBtn.textContent = 'Scanning...';
+        await window.ClassTrackOCR.extractMissingMarkers(markers, (msg) => {
+            ocrStatusText.textContent = msg;
+        });
+        runOcrBtn.disabled = false;
+        runOcrBtn.textContent = 'Scan Board Text (OCR)';
+        showToast('Board OCR complete and saved to SQL Server!');
+    });
+
     renderPins();
 })();

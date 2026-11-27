@@ -140,5 +140,12 @@ namespace ClassTrack.Web.Data
 
             return results.ToList();
         }
+        public async Task<bool> DeleteSessionAsync(string sessionId)
+        {
+            using var conn = CreateConnection();
+            const string sql = "DELETE FROM dbo.LECTURE_SESSIONS WHERE session_id = @SessionId;";
+            var affected = await conn.ExecuteAsync(sql, new { SessionId = sessionId });
+            return affected > 0;
+        }
     }
 }

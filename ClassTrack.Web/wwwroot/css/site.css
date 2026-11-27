@@ -435,3 +435,59 @@ body {
     border-color: var(--accent);
     box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.35);
 }
+
+/* ===== DAY 5: OCR & MULTIMODAL SEARCH ===== */
+.search-section {
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--border);
+}
+
+.search-bar-row {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.search-results-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-top: 0.75rem;
+}
+
+.search-result-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+    color: var(--text);
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+    .search-result-card:hover {
+        border-color: var(--accent);
+        background: var(--surface-hover);
+    }
+
+.badge-board {
+    background: rgba(99, 102, 241, 0.15);
+    color: #818CF8;
+    border-color: rgba(99, 102, 241, 0.35);
+}
+
+.badge-audio {
+    background: rgba(245, 158, 11, 0.15);
+    color: #FBBF24;
+    border-color: rgba(245, 158, 11, 0.35);
+}
+
+.search-result-card mark {
+    background: rgba(99, 102, 241, 0.35);
+    color: var(--text);
+    padding: 0 2px;
+    border-radius: 3px;
+}

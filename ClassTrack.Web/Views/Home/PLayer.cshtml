@@ -64,9 +64,32 @@
     <div id="thumbCarousel" class="snaps-strip"></div>
 </div>
 
+<!-- Multimodal Keyword Search & OCR Section (UC-03) -->
+<div class="search-section">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; flex-wrap:wrap; gap:0.5rem;">
+        <div>
+            <h2 style="font-size:1rem; font-weight:600;">Search Lecture</h2>
+            <p id="ocrStatusText" style="font-size:0.78rem; color:var(--text-muted);">Searches both whiteboard OCR & spoken audio</p>
+        </div>
+        <button id="runOcrBtn" class="btn btn-secondary" style="min-height:36px; padding:0 0.85rem; font-size:0.82rem;">
+            Scan Board Text (OCR)
+        </button>
+    </div>
+
+    <div class="search-bar-row">
+        <input id="searchInput" type="text" class="form-control" minlength="2" maxlength="50" placeholder="Search concepts (e.g., matrix, graph)..." />
+        <button id="searchBtn" class="btn btn-primary" style="min-height:44px;">Search</button>
+    </div>
+
+    <div id="searchMeta" style="font-size:0.8rem; color:var(--text-muted);"></div>
+    <div id="searchResultsList" class="search-results-list"></div>
+</div>
+
 @section Scripts {
     <script>
         window.CLASSTRACK_SESSION_ID = "@Html.Raw(ViewBag.SessionId)";
     </script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script src="/js/ocr-worker.js"></script>
     <script src="/js/player.js"></script>
 }

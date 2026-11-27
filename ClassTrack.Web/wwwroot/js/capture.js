@@ -15,6 +15,9 @@
     let mediaRecorder = null;
     let audioChunks = [];
     let capturedMarkers = [];
+    let transcriptSegments = [];
+    let recognition = null;
+    let isRecording = false;
     let sessionStartMs = 0;
     let timerInterval = null;
     let wakeLock = null;
@@ -47,7 +50,7 @@
         return;
     }
 
-    // 3. Request Rear Camera (Graceful fallback if unavailable — FSD Section 7.2)
+    // 3. Request Rear Camera (Graceful fallback — FSD Section 7.2)
     try {
         const videoStream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
@@ -61,7 +64,7 @@
         showToast('Camera unavailable. Continuing audio-only recording.', 'warn');
     }
 
-    // 4. Start 64 kbps Mono Audio Recorder + Wake Lock (FSD Section 4.1 & 5.2)
+    // 4. Start 64 kbps Mono Audio Recorder + Live STT (FSD Section 4.1)
     const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
         ? 'audio/webm;codecs=opus'
         : 'audio/mp4';
@@ -74,9 +77,65 @@
         }
     };
 
-    mediaRecorder.start(5000); // Flush chunks every 5 seconds for crash resilience
+    mediaRecorder.start(5000);
     sessionStartMs = performance.now();
+    isRecording = true;
     endBtn.disabled = false;
+
+    // Live Speech-to-Text (Web Speech API) with live preview + interim fallback
+    const liveBox = document.getElementById('liveTranscriptBox');
+    let lastInterimText = '';
+    let segmentStartSec = 0;
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRec) {
+        recognition = new SpeechRec();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = 'en-US';
+
+        recognition.onspeechstart = () => {
+            segmentStartSec = Math.max(0, (performance.now() - sessionStartMs) / 1000);
+        };
+
+        recognition.onresult = (event) => {
+            const endSec = Math.max(segmentStartSec, (performance.now() - sessionStartMs) / 1000);
+            let interim = '';
+
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                const text = event.results[i][0].transcript.trim();
+                if (event.results[i].isFinal && text) {
+                    transcriptSegments.push({
+                        segmentId: crypto.randomUUID(),
+                        startOffset: Number(segmentStartSec.toFixed(1)),
+                        endOffset: Number(endSec.toFixed(1)),
+                        segmentText: text
+                    });
+                    liveBox.textContent = text;
+                    lastInterimText = '';
+                    segmentStartSec = endSec;
+                } else {
+                    interim += text + ' ';
+                }
+            }
+
+            if (interim.trim()) {
+                lastInterimText = interim.trim();
+                liveBox.textContent = lastInterimText + '...';
+            }
+        };
+
+        recognition.onerror = (e) => {
+            if (e.error === 'network' || e.error === 'service-not-allowed') {
+                liveBox.textContent = 'Live transcription blocked by this browser (use Chrome or Edge).';
+            }
+        };
+
+        recognition.onend = () => { if (isRecording) try { recognition.start(); } catch { } };
+        try { recognition.start(); } catch { }
+    } else {
+        liveBox.textContent = 'Live transcription not supported in this browser.';
+    }
 
     if ('wakeLock' in navigator) {
         try { wakeLock = await navigator.wakeLock.request('screen'); } catch { }
@@ -87,7 +146,7 @@
         timerEl.textContent = formatMMSS(elapsed);
     }, 250);
 
-    // 5. Snap Board Shutter (1080p, 80% JPEG, <= 500ms — FSD FR-1.3 & Section 5.1)
+    // 5. Snap Board Shutter (1080p, 80% JPEG, <= 500ms)
     snapBtn.addEventListener('click', () => {
         if (!cameraActive) return;
         const t0 = performance.now();
@@ -116,12 +175,24 @@
         }, 'image/jpeg', 0.80);
     });
 
-    // 6. End Class & Upload to MSSQL
+    // 6. End Class & Upload Audio + Markers + Transcripts to MSSQL
     endBtn.addEventListener('click', () => {
+        isRecording = false;
         endBtn.disabled = true;
         snapBtn.disabled = true;
         endBtn.textContent = 'Saving...';
         clearInterval(timerInterval);
+        if (lastInterimText) {
+            const nowSec = Math.max(segmentStartSec, (performance.now() - sessionStartMs) / 1000);
+            transcriptSegments.push({
+                segmentId: crypto.randomUUID(),
+                startOffset: Number(segmentStartSec.toFixed(1)),
+                endOffset: Number(nowSec.toFixed(1)),
+                segmentText: lastInterimText
+            });
+            lastInterimText = '';
+        }
+        if (recognition) try { recognition.stop(); } catch { }
 
         const durationSeconds = Math.max(1, Math.floor((performance.now() - sessionStartMs) / 1000));
 
@@ -141,6 +212,7 @@
                 markerId: m.markerId,
                 timestampOffset: m.timestampOffset
             }))));
+            form.append('transcriptsJson', JSON.stringify(transcriptSegments));
 
             capturedMarkers.forEach((m, idx) => {
                 form.append('markerImages', m.blob, `snap_${idx}.jpg`);
@@ -150,8 +222,8 @@
                 const res = await fetch('/api/sessions/upload', { method: 'POST', body: form });
                 if (!res.ok) throw new Error('Upload failed');
                 await ClassTrackJournal.clearAll();
-                showToast('Lecture saved to SQL Server!');
-                setTimeout(() => window.location.href = '/', 700);
+                showToast('Lecture & transcript saved to SQL Server!');
+                setTimeout(() => window.location.href = `/Home/Player?id=${encodeURIComponent(sessionId)}`, 600);
             } catch (err) {
                 showToast('Saved locally in IndexedDB. Server upload failed.', 'error');
                 endBtn.disabled = false;

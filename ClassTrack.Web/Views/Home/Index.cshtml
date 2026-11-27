@@ -50,6 +50,18 @@
             return `${m}:${s}`;
         }
 
+        async function deleteLecture(sessionId, courseCode) {
+            if (!confirm(`Delete ${courseCode} and all its board snapshots? This cannot be undone.`)) return;
+            try {
+                const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' });
+                if (!res.ok) throw new Error('Delete failed');
+                showToast('Lecture deleted from SQL Server.');
+                loadSessions();
+            } catch (err) {
+                showToast('Failed to delete lecture.', 'error');
+            }
+        }
+
         async function loadSessions() {
             const list = document.getElementById('sessionList');
             try {
@@ -60,14 +72,25 @@
                     return;
                 }
                 list.innerHTML = data.map(s => `
-                        <a href="/Home/Player?id=${encodeURIComponent(s.sessionId)}" class="card" style="text-decoration:none; color:inherit; display:block;">
-                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
-                                <span class="badge" style="color:var(--accent); border-color:var(--accent);">${s.courseCode}</span>
-                                <span style="font-size:0.8rem; color:var(--text-muted); font-variant-numeric:tabular-nums;">${formatTime(s.durationSeconds)}</span>
-                            </div>
-                            <div style="font-weight:600; font-size:1rem; margin-bottom:0.35rem;">${s.title || 'Untitled Lecture'}</div>
-                            <div style="font-size:0.8rem; color:var(--text-muted);">${s.markerCount} board snap${s.markerCount === 1 ? '' : 's'} • ${new Date(s.startTime).toLocaleDateString()}</div>
-                        </a>
+                        <div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem;">
+                            <a href="/Home/Player?id=${encodeURIComponent(s.sessionId)}" style="text-decoration:none; color:inherit; flex:1; min-width:0;">
+                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
+                                    <span class="badge" style="color:var(--accent); border-color:var(--accent);">${s.courseCode}</span>
+                                    <span style="font-size:0.8rem; color:var(--text-muted); font-variant-numeric:tabular-nums;">${formatTime(s.durationSeconds)}</span>
+                                </div>
+                                <div style="font-weight:600; font-size:1rem; margin-bottom:0.35rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${s.title || 'Untitled Lecture'}</div>
+                                <div style="font-size:0.8rem; color:var(--text-muted);">${s.markerCount} board snap${s.markerCount === 1 ? '' : 's'} • ${new Date(s.startTime).toLocaleDateString()}</div>
+                            </a>
+                            <button class="btn-icon" title="Delete Lecture" onclick="deleteLecture('${s.sessionId}', '${(s.courseCode || '').replace(/'/g, "\\'")}')" style="color:var(--danger); flex-shrink:0;">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="3 6 5 6 21 6"></polyline>
+                                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                                    <path d="M10 11v6"></path>
+                                    <path d="M14 11v6"></path>
+                                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                                </svg>
+                            </button>
+                        </div>
                     `).join('');
             } catch (err) {
                 list.innerHTML = `<div class="card" style="color:var(--danger);">Failed to load sessions from MSSQL.</div>`;

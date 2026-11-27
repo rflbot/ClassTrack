@@ -43,6 +43,31 @@ namespace ClassTrack.Web.Controllers
             return Ok(results);
         }
 
+        [HttpPut("markers/{markerId}/ocr")]
+        public async Task<IActionResult> UpdateMarkerOcr(string markerId, [FromBody] OcrUpdateDto dto)
+        {
+            if (string.IsNullOrWhiteSpace(markerId))
+                return BadRequest(new { error = "Marker ID is required." });
+
+            await _repo.UpdateMarkerOcrAsync(markerId, dto.OcrExtractedText ?? string.Empty);
+            return Ok(new { markerId, updated = true });
+        }
+
+        [HttpDelete("{sessionId}")]
+        public async Task<IActionResult> DeleteSession(string sessionId)
+        {
+            var deleted = await _repo.DeleteSessionAsync(sessionId);
+            if (!deleted) return NotFound(new { error = "Lecture session not found." });
+
+            var sessionFolder = Path.Combine(_env.WebRootPath, "uploads", "sessions", sessionId);
+            if (Directory.Exists(sessionFolder))
+            {
+                try { Directory.Delete(sessionFolder, recursive: true); } catch { }
+            }
+
+            return Ok(new { sessionId, deleted = true });
+        }
+
         [HttpPost("upload")]
         public async Task<IActionResult> UploadSession(
             [FromForm] string sessionId,
@@ -51,6 +76,7 @@ namespace ClassTrack.Web.Controllers
             [FromForm] int durationSeconds,
             [FromForm] IFormFile audioFile,
             [FromForm] string markersJson,
+            [FromForm] string? transcriptsJson,
             [FromForm] List<IFormFile>? markerImages)
         {
             if (string.IsNullOrWhiteSpace(courseCode) || courseCode.Trim().Length < 3 || courseCode.Trim().Length > 15)
@@ -72,8 +98,9 @@ namespace ClassTrack.Web.Controllers
                 await audioFile.CopyToAsync(stream);
             }
 
-            var markersMeta = JsonSerializer.Deserialize<List<MarkerUploadDto>>(markersJson ?? "[]",
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
+            var jsonOpts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            var markersMeta = JsonSerializer.Deserialize<List<MarkerUploadDto>>(markersJson ?? "[]", jsonOpts) ?? new();
+            var transcriptsMeta = JsonSerializer.Deserialize<List<TranscriptUploadDto>>(transcriptsJson ?? "[]", jsonOpts) ?? new();
 
             var markerEntities = new List<SessionMarker>();
             if (markerImages != null)
@@ -99,6 +126,17 @@ namespace ClassTrack.Web.Controllers
                 }
             }
 
+            var transcriptEntities = transcriptsMeta
+                .Where(t => !string.IsNullOrWhiteSpace(t.SegmentText))
+                .Select(t => new TranscriptSegment
+                {
+                    SegmentId = string.IsNullOrWhiteSpace(t.SegmentId) ? Guid.NewGuid().ToString() : t.SegmentId,
+                    SessionId = sessionId,
+                    StartOffset = Math.Max(0, t.StartOffset),
+                    EndOffset = Math.Max(t.StartOffset, t.EndOffset),
+                    SegmentText = t.SegmentText.Trim()
+                }).ToList();
+
             var session = new LectureSession
             {
                 SessionId = sessionId,
@@ -109,14 +147,27 @@ namespace ClassTrack.Web.Controllers
                 AudioFilePath = $"/uploads/sessions/{sessionId}/{audioFileName}"
             };
 
-            await _repo.SaveSessionWithMarkersAsync(session, markerEntities, new List<TranscriptSegment>());
-            return Ok(new { sessionId = session.SessionId, markerCount = markerEntities.Count });
+            await _repo.SaveSessionWithMarkersAsync(session, markerEntities, transcriptEntities);
+            return Ok(new { sessionId = session.SessionId, markerCount = markerEntities.Count, transcriptCount = transcriptEntities.Count });
         }
 
         public class MarkerUploadDto
         {
             public string MarkerId { get; set; } = string.Empty;
             public int TimestampOffset { get; set; }
+        }
+
+        public class TranscriptUploadDto
+        {
+            public string SegmentId { get; set; } = string.Empty;
+            public double StartOffset { get; set; }
+            public double EndOffset { get; set; }
+            public string SegmentText { get; set; } = string.Empty;
+        }
+
+        public class OcrUpdateDto
+        {
+            public string? OcrExtractedText { get; set; }
         }
     }
 }
