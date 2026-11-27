@@ -1,25 +1,20 @@
-using ClassTrack.Web.Models;
 using Microsoft.AspNetCore.Mvc;
-using System.Diagnostics;
 
 namespace ClassTrack.Web.Controllers
 {
     public class HomeController : Controller
     {
-        public IActionResult Index()
+        public IActionResult Index() => View();
+        public IActionResult Capture(string courseCode, string? title)
         {
+            ViewBag.CourseCode = string.IsNullOrWhiteSpace(courseCode) ? "CS102" : courseCode.Trim().ToUpperInvariant();
+            ViewBag.Title = title ?? "";
             return View();
         }
-
-        public IActionResult Privacy()
+        public IActionResult Player(string id)
         {
+            ViewBag.SessionId = id;
             return View();
-        }
-
-        [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-        public IActionResult Error()
-        {
-            return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
         }
     }
 }
