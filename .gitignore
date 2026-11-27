@@ -361,3 +361,7 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Ignore local uploaded lecture audio and board snapshots
+ClassTrack.Web/wwwroot/uploads/sessions/*
+!ClassTrack.Web/wwwroot/uploads/sessions/.gitkeep
