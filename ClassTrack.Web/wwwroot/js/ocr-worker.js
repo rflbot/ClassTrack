@@ -1,4 +1,4 @@
-﻿// FSD Section 7.1 & 8.1: Image Contrast Normalization + Asynchronous Tesseract.js OCR
+﻿// FSD Section 7.1 & 8.1: Auto-Contrast Grayscale Normalization + Tesseract.js OCR
 window.ClassTrackOCR = (() => {
     function normalizeForOcr(imageUrl) {
         return new Promise((resolve, reject) => {
@@ -11,16 +11,26 @@ window.ClassTrackOCR = (() => {
                 const ctx = canvas.getContext('2d');
                 ctx.drawImage(img, 0, 0);
 
-                // Grayscale + contrast boost for whiteboard markers (FSD Sec 8.1)
+                // Auto-contrast grayscale (preserves faint ink in indoor lighting)
                 const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
                 const d = imgData.data;
+                let min = 255, max = 0;
+
                 for (let i = 0; i < d.length; i += 4) {
-                    const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-                    const enhanced = gray > 140 ? 255 : Math.max(0, gray * 0.85);
-                    d[i] = d[i + 1] = d[i + 2] = enhanced;
+                    const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+                    if (g < min) min = g;
+                    if (g > max) max = g;
                 }
+
+                const range = Math.max(1, max - min);
+                for (let i = 0; i < d.length; i += 4) {
+                    const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+                    const stretched = ((g - min) / range) * 255;
+                    d[i] = d[i + 1] = d[i + 2] = stretched;
+                }
+
                 ctx.putImageData(imgData, 0, 0);
-                resolve(canvas.toDataURL('image/jpeg', 0.9));
+                resolve(canvas.toDataURL('image/png'));
             };
             img.onerror = reject;
             img.src = imageUrl;
@@ -28,19 +38,26 @@ window.ClassTrackOCR = (() => {
     }
 
     async function extractMissingMarkers(markers, onStatus) {
-        const pending = markers.filter(m => !m.ocrExtractedText || !m.ocrExtractedText.trim());
-        if (pending.length === 0) {
-            onStatus('All board snaps indexed.');
+        if (!markers || markers.length === 0) {
+            onStatus('No board snapshots to scan.');
             return 0;
         }
 
         let processed = 0;
-        for (const m of pending) {
-            onStatus(`Scanning board ${processed + 1} of ${pending.length}...`);
+        let lastPreview = '';
+
+        for (const m of markers) {
+            onStatus(`Scanning board ${processed + 1} of ${markers.length}...`);
             try {
                 const normalizedDataUrl = await normalizeForOcr(m.imagePath);
                 const result = await Tesseract.recognize(normalizedDataUrl, 'eng');
-                const cleanText = (result.data.text || '').replace(/\s+/g, ' ').trim();
+
+                // Preserve line breaks instead of collapsing into a single paragraph
+                const cleanText = (result.data.text || '')
+                    .split('\n')
+                    .map(line => line.replace(/[ \t]+/g, ' ').trim())
+                    .filter(line => line.length > 0)
+                    .join('\n');
 
                 await fetch(`/api/sessions/markers/${encodeURIComponent(m.markerId)}/ocr`, {
                     method: 'PUT',
@@ -49,12 +66,16 @@ window.ClassTrackOCR = (() => {
                 });
 
                 m.ocrExtractedText = cleanText;
+                if (cleanText) lastPreview = cleanText.replace(/\n/g, ' ').slice(0, 60);
                 processed++;
             } catch (err) {
                 console.warn('OCR failed for marker', m.markerId, err);
             }
         }
-        onStatus(`Indexed ${processed} board snap${processed === 1 ? '' : 's'}.`);
+
+        onStatus(lastPreview
+            ? `Indexed ${processed} board snap(s): "${lastPreview}..."`
+            : `Scanned ${processed} snap(s), but no readable text was detected.`);
         return processed;
     }
 

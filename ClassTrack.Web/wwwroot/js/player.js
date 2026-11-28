@@ -5,6 +5,11 @@
     const boardImg = document.getElementById('activeBoardImg');
     const placeholder = document.getElementById('noBoardPlaceholder');
     const stageCaption = document.getElementById('stageCaption');
+    const zoomHint = document.getElementById('zoomHint');
+    const lightbox = document.getElementById('boardLightbox');
+    const lightboxImg = document.getElementById('lightboxImg');
+    const rotateBoardBtn = document.getElementById('rotateBoardBtn');
+    const closeLightboxBtn = document.getElementById('closeLightboxBtn');
     const audio = document.getElementById('audioPlayer');
     const playPauseBtn = document.getElementById('playPauseBtn');
     const prevPinBtn = document.getElementById('prevPinBtn');
@@ -16,16 +21,33 @@
     const thumbCarousel = document.getElementById('thumbCarousel');
     const markerCountLabel = document.getElementById('markerCountLabel');
 
+    // Workspace elements
+    const tabBoardNotes = document.getElementById('tabBoardNotes');
+    const tabTranscript = document.getElementById('tabTranscript');
+    const panelBoardNotes = document.getElementById('panelBoardNotes');
+    const panelTranscript = document.getElementById('panelTranscript');
+    const activeNoteLabel = document.getElementById('activeNoteLabel');
+    const boardOcrTextarea = document.getElementById('boardOcrTextarea');
+    const saveOcrNoteBtn = document.getElementById('saveOcrNoteBtn');
+    const transcriptCountLabel = document.getElementById('transcriptCountLabel');
+    const transcriptList = document.getElementById('transcriptList');
+
     let bundle = null;
     let markers = [];
+    let transcripts = [];
     let totalDuration = 0;
     let activeMarkerIndex = -1;
+    let currentRotation = 0;
 
     function formatMMSS(sec) {
         const s = Math.max(0, Math.floor(sec || 0));
         const m = Math.floor(s / 60).toString().padStart(2, '0');
         const rem = (s % 60).toString().padStart(2, '0');
         return `${m}:${rem}`;
+    }
+
+    function escapeHtml(text) {
+        return (text || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     }
 
     // 1. Fetch Session Bundle from MSSQL
@@ -40,9 +62,11 @@
     }
 
     markers = bundle.markers || [];
+    transcripts = bundle.transcripts || [];
     totalDuration = bundle.session.durationSeconds || 1;
     headerEl.textContent = `${bundle.session.courseCode}${bundle.session.title ? ': ' + bundle.session.title : ''}`;
     markerCountLabel.textContent = markers.length;
+    transcriptCountLabel.textContent = transcripts.length;
 
     // Preload all board images into memory for instant <= 200ms pin switching
     markers.forEach(m => { const img = new Image(); img.src = m.imagePath; });
@@ -60,6 +84,74 @@
             renderPins();
         }
     });
+
+    // Workspace Tabs
+    tabBoardNotes.addEventListener('click', () => {
+        tabBoardNotes.classList.add('active');
+        tabTranscript.classList.remove('active');
+        panelBoardNotes.style.display = 'block';
+        panelTranscript.style.display = 'none';
+    });
+
+    tabTranscript.addEventListener('click', () => {
+        tabTranscript.classList.add('active');
+        tabBoardNotes.classList.remove('active');
+        panelTranscript.style.display = 'block';
+        panelBoardNotes.style.display = 'none';
+    });
+
+    function syncNoteEditor(index) {
+        if (index >= 0 && markers[index]) {
+            const m = markers[index];
+            activeNoteLabel.textContent = `Board #${index + 1} • ${formatMMSS(m.timestampOffset)}`;
+            boardOcrTextarea.value = m.ocrExtractedText || '';
+            boardOcrTextarea.disabled = false;
+            saveOcrNoteBtn.disabled = false;
+        } else {
+            activeNoteLabel.textContent = 'No board snapshot selected';
+            boardOcrTextarea.value = '';
+            boardOcrTextarea.disabled = true;
+            saveOcrNoteBtn.disabled = true;
+        }
+    }
+
+    saveOcrNoteBtn.addEventListener('click', async () => {
+        if (activeMarkerIndex < 0 || !markers[activeMarkerIndex]) return;
+        const m = markers[activeMarkerIndex];
+        const updatedText = boardOcrTextarea.value.trim();
+
+        saveOcrNoteBtn.disabled = true;
+        saveOcrNoteBtn.textContent = 'Saving...';
+        try {
+            const res = await fetch(`/api/sessions/markers/${encodeURIComponent(m.markerId)}/ocr`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ocrExtractedText: updatedText })
+            });
+            if (!res.ok) throw new Error('Save failed');
+            m.ocrExtractedText = updatedText;
+            showToast('Board notes saved to SQL Server.');
+        } catch (err) {
+            showToast('Failed to save board notes.', 'error');
+        } finally {
+            saveOcrNoteBtn.disabled = false;
+            saveOcrNoteBtn.textContent = 'Save Notes';
+        }
+    });
+
+    function renderTranscript() {
+        if (!transcripts.length) {
+            transcriptList.innerHTML = `<div style="font-size:0.85rem; color:var(--text-muted); padding:0.25rem 0;">No spoken transcript recorded for this lecture.</div>`;
+            return;
+        }
+
+        transcriptList.innerHTML = transcripts.map(t => `
+            <button class="transcript-item" onclick="window.classTrackSeekTo(${t.startOffset})">
+                <span class="transcript-ts">${formatMMSS(t.startOffset)}</span>
+                <span>${escapeHtml(t.segmentText)}</span>
+            </button>
+        `).join('');
+    }
 
     // 2. Render Interactive Timeline Pins (FR-2.1) & Thumbnail Carousel
     function renderPins() {
@@ -103,11 +195,15 @@
             placeholder.style.display = 'none';
             stageCaption.textContent = `Marker at ${formatMMSS(m.timestampOffset)}`;
             stageCaption.style.display = 'block';
+            zoomHint.style.display = 'block';
         } else {
             boardImg.style.display = 'none';
             placeholder.style.display = 'block';
             stageCaption.style.display = 'none';
+            zoomHint.style.display = 'none';
         }
+
+        syncNoteEditor(index);
 
         document.querySelectorAll('.timeline-pin').forEach(el => {
             el.classList.toggle('active', Number(el.dataset.index) === index);
@@ -116,6 +212,28 @@
             el.classList.toggle('active', Number(el.dataset.index) === index);
         });
     }
+
+    // Lightbox Zoom & Rotate Handlers
+    boardImg.addEventListener('click', () => {
+        if (!boardImg.src) return;
+        currentRotation = 0;
+        lightboxImg.src = boardImg.src;
+        lightboxImg.style.transform = 'rotate(0deg)';
+        lightbox.classList.add('open');
+    });
+
+    rotateBoardBtn.addEventListener('click', () => {
+        currentRotation = (currentRotation + 90) % 360;
+        lightboxImg.style.transform = `rotate(${currentRotation}deg)`;
+    });
+
+    closeLightboxBtn.addEventListener('click', () => {
+        lightbox.classList.remove('open');
+    });
+
+    lightbox.addEventListener('click', (e) => {
+        if (e.target === lightbox) lightbox.classList.remove('open');
+    });
 
     // 4. Seek to Pin within <= 200 ms (FR-2.2 & Section 5.1)
     function seekToMarker(index) {
@@ -188,7 +306,7 @@
         audio.playbackRate = parseFloat(speedSelect.value);
     });
 
-    // Expose seek helper for Day 5 Multimodal Search
+    // Expose seek helper for Multimodal Search & Transcript Click
     window.classTrackSeekTo = function (seconds) {
         const t0 = performance.now();
         audio.currentTime = seconds;
@@ -198,10 +316,10 @@
             audio.play().catch(() => { });
             playPauseBtn.textContent = 'Pause';
         }
-        seekBadge.textContent = `Search jump: ${Math.round(performance.now() - t0)} ms`;
+        seekBadge.textContent = `Jump: ${Math.round(performance.now() - t0)} ms`;
     };
 
-    // 7. Multimodal Keyword Search (UC-03 — FR-3.3 & FR-3.4)
+    // 7. Multimodal Keyword Search with Smart Snippets (UC-03)
     const searchInput = document.getElementById('searchInput');
     const searchBtn = document.getElementById('searchBtn');
     const searchMeta = document.getElementById('searchMeta');
@@ -209,8 +327,25 @@
     const runOcrBtn = document.getElementById('runOcrBtn');
     const ocrStatusText = document.getElementById('ocrStatusText');
 
+    function buildSmartSnippet(text, query) {
+        const lines = (text || '').split('\n').map(l => l.trim()).filter(Boolean);
+        if (lines.length <= 3) return lines.join('\n');
+
+        const lowerQ = query.toLowerCase();
+        const hitIdx = lines.findIndex(l => l.toLowerCase().includes(lowerQ));
+        if (hitIdx === -1) return lines.slice(0, 3).join('\n') + '\n...';
+
+        const start = Math.max(0, hitIdx - 1);
+        const end = Math.min(lines.length, hitIdx + 2);
+        const slice = lines.slice(start, end);
+
+        if (start > 0) slice.unshift('...');
+        if (end < lines.length) slice.push('...');
+        return slice.join('\n');
+    }
+
     function highlightTerm(text, query) {
-        const safe = (text || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const safe = escapeHtml(text);
         const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         return safe.replace(new RegExp(`(${escaped})`, 'gi'), '<mark>$1</mark>');
     }
@@ -238,13 +373,14 @@
             searchResultsList.innerHTML = results.map(r => {
                 const isBoard = r.resultType === 'Board';
                 const badgeClass = isBoard ? 'badge-board' : 'badge-audio';
+                const snippet = buildSmartSnippet(r.matchedText, q);
                 return `
                     <button class="search-result-card" onclick="window.classTrackSeekTo(${r.timestampOffset})">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
                             <span class="badge ${badgeClass}">${r.resultType} • ${formatMMSS(r.timestampOffset)}</span>
                             <span style="font-size:0.75rem; color:var(--accent);">Jump &rarr;</span>
                         </div>
-                        <div style="font-size:0.88rem; line-height:1.45;">${highlightTerm(r.matchedText, q)}</div>
+                        <div style="font-size:0.88rem; line-height:1.5; white-space:pre-line;">${highlightTerm(snippet, q)}</div>
                     </button>
                 `;
             }).join('');
@@ -262,10 +398,12 @@
         await window.ClassTrackOCR.extractMissingMarkers(markers, (msg) => {
             ocrStatusText.textContent = msg;
         });
+        syncNoteEditor(activeMarkerIndex);
         runOcrBtn.disabled = false;
         runOcrBtn.textContent = 'Scan Board Text (OCR)';
         showToast('Board OCR complete and saved to SQL Server!');
     });
 
+    renderTranscript();
     renderPins();
 })();
