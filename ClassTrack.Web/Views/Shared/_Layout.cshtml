@@ -3,9 +3,12 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#4F46E5" />
     <title>@ViewData["Title"] — ClassTrack</title>
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/svg+xml" href="/images/logo.svg" />
+    <link rel="icon" type="image/png" href="/images/icon-192.png" />
+    <link rel="apple-touch-icon" href="/images/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/css/site.css" />
@@ -15,7 +18,7 @@
         <a href="/" class="brand">
             <svg width="28" height="28" viewBox="0 0 40 40" fill="none">
                 <rect width="40" height="40" rx="10" fill="#4F46E5" />
-                <path d="M11 15V12.5C11 11.67 11.67 11 12.5 11H15M25 11H27.5C28.33 11 29 11.67 29 12.5V15M29 25V27.5C29 28.33 28.33 29 27.5 29H25M15 29H12.5C11.67 29 11 28.33 11 27.5V25" stroke="white" stroke-width="2.2" stroke-linecap="round" />
+                <path d="M11 15V12.5C11 11.67 11.67 11 12.5 11H15M25 11H27.5C28.33 11 29 11.67 29 12.5V15M29 25V27.5C28.33 28.33 28.33 29 27.5 29H25M15 29H12.5C11.67 29 11 28.33 11 27.5V25" stroke="white" stroke-width="2.2" stroke-linecap="round" />
                 <path d="M16 18V22M20 15V25M24 18V22" stroke="white" stroke-width="2.2" stroke-linecap="round" />
             </svg>
             <span>ClassTrack</span>
@@ -60,6 +63,14 @@
                 c.appendChild(el);
                 setTimeout(() => el.remove(), 4500);
             };
+
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', () => {
+                    navigator.serviceWorker.register('/sw.js').catch((err) => {
+                        console.warn('Service worker registration failed:', err);
+                    });
+                });
+            }
     </script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
