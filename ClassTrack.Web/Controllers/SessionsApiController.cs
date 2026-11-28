@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using System.Text;
+using System.Text.Json;
 using ClassTrack.Web.Data;
 using ClassTrack.Web.Models;
 using Microsoft.AspNetCore.Mvc;
@@ -66,6 +67,63 @@ namespace ClassTrack.Web.Controllers
             }
 
             return Ok(new { sessionId, deleted = true });
+        }
+
+        [HttpGet("{sessionId}/export/markdown")]
+        public async Task<IActionResult> ExportMarkdown(string sessionId)
+        {
+            var bundle = await _repo.GetSessionBundleAsync(sessionId);
+            if (bundle == null) return NotFound(new { error = "Lecture session not found." });
+
+            var s = bundle.Session;
+            var sb = new StringBuilder();
+            sb.AppendLine($"# {s.CourseCode}: {(string.IsNullOrWhiteSpace(s.Title) ? "Untitled Lecture" : s.Title)}");
+            sb.AppendLine();
+            sb.AppendLine($"- **Date:** {s.StartTime:MMMM dd, yyyy}");
+            sb.AppendLine($"- **Duration:** {TimeSpan.FromSeconds(s.DurationSeconds):mm\\:ss}");
+            sb.AppendLine($"- **Board Snapshots:** {bundle.Markers.Count}");
+            sb.AppendLine($"- **Transcript Segments:** {bundle.Transcripts.Count}");
+            sb.AppendLine();
+
+            sb.AppendLine("## Whiteboard Snapshots & OCR Notes");
+            sb.AppendLine();
+            if (bundle.Markers.Count == 0)
+            {
+                sb.AppendLine("_No whiteboard snapshots recorded._");
+            }
+            else
+            {
+                int idx = 1;
+                foreach (var m in bundle.Markers)
+                {
+                    var ts = TimeSpan.FromSeconds(m.TimestampOffset).ToString(@"mm\:ss");
+                    sb.AppendLine($"### Board #{idx} — `{ts}`");
+                    sb.AppendLine($"- **Image:** `{m.ImagePath}`");
+                    sb.AppendLine($"- **Extracted Text (OCR):** {(string.IsNullOrWhiteSpace(m.OcrExtractedText) ? "_Not scanned yet_" : m.OcrExtractedText)}");
+                    sb.AppendLine();
+                    idx++;
+                }
+            }
+
+            sb.AppendLine("## Spoken Transcript");
+            sb.AppendLine();
+            if (bundle.Transcripts.Count == 0)
+            {
+                sb.AppendLine("_No spoken transcript recorded._");
+            }
+            else
+            {
+                foreach (var t in bundle.Transcripts)
+                {
+                    var ts = TimeSpan.FromSeconds(t.StartOffset).ToString(@"mm\:ss");
+                    sb.AppendLine($"- **`[{ts}]`** {t.SegmentText}");
+                }
+            }
+
+            var safeCode = string.Concat(s.CourseCode.Where(char.IsLetterOrDigit));
+            var fileName = $"ClassTrack_{safeCode}_{s.StartTime:yyyyMMdd}.md";
+            var bytes = Encoding.UTF8.GetBytes(sb.ToString());
+            return File(bytes, "text/markdown; charset=utf-8", fileName);
         }
 
         [HttpPost("upload")]

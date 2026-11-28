@@ -12,6 +12,16 @@
     </div>
 </div>
 
+<!-- Study Deck Export Bar (Day 6) -->
+<div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-bottom:0.85rem; flex-wrap:wrap;">
+    <a href="/api/sessions/@ViewBag.SessionId/export/markdown" class="btn btn-secondary" style="min-height:36px; padding:0 0.85rem; font-size:0.82rem;">
+        Export .MD
+    </a>
+    <a href="/Home/StudyDeck?id=@ViewBag.SessionId" target="_blank" class="btn btn-secondary" style="min-height:36px; padding:0 0.85rem; font-size:0.82rem;">
+        Export PDF Deck
+    </a>
+</div>
+
 <!-- Active Whiteboard Viewport -->
 <div class="player-stage">
     <img id="activeBoardImg" src="" alt="Whiteboard capture" style="display:none;" />

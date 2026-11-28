@@ -1,0 +1,223 @@
+﻿@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Study Deck — ClassTrack</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+            * {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
+            }
+
+            body {
+                font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+                background: #F4F4F5;
+                color: #09090B;
+                line-height: 1.55;
+                padding: 1.5rem;
+            }
+
+            .toolbar {
+                max-width: 820px;
+                margin: 0 auto 1.25rem auto;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 0.75rem;
+            }
+
+            .btn {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.45rem;
+                padding: 0.55rem 1rem;
+                border-radius: 8px;
+                font-size: 0.88rem;
+                font-weight: 500;
+                cursor: pointer;
+                text-decoration: none;
+                border: 1px solid #D4D4D8;
+                background: #FFFFFF;
+                color: #09090B;
+            }
+
+            .btn-primary {
+                background: #4F46E5;
+                border-color: #4F46E5;
+                color: #FFFFFF;
+            }
+
+            .sheet {
+                max-width: 820px;
+                margin: 0 auto;
+                background: #FFFFFF;
+                border: 1px solid #E4E4E7;
+                border-radius: 12px;
+                padding: 2.25rem;
+            }
+
+            .deck-header {
+                border-bottom: 2px solid #09090B;
+                padding-bottom: 1rem;
+                margin-bottom: 1.5rem;
+            }
+
+            .course-pill {
+                display: inline-block;
+                font-size: 0.78rem;
+                font-weight: 700;
+                color: #4F46E5;
+                background: #EEF2FF;
+                padding: 0.2rem 0.6rem;
+                border-radius: 999px;
+                margin-bottom: 0.4rem;
+            }
+
+            .deck-meta {
+                font-size: 0.85rem;
+                color: #52525B;
+                margin-top: 0.35rem;
+            }
+
+            h2 {
+                font-size: 1.1rem;
+                font-weight: 700;
+                margin: 1.5rem 0 0.85rem 0;
+                padding-bottom: 0.35rem;
+                border-bottom: 1px solid #E4E4E7;
+            }
+
+            .marker-block {
+                border: 1px solid #E4E4E7;
+                border-radius: 10px;
+                padding: 1rem;
+                margin-bottom: 1rem;
+                break-inside: avoid;
+            }
+
+                .marker-block img {
+                    width: 100%;
+                    max-height: 360px;
+                    object-fit: contain;
+                    background: #09090B;
+                    border-radius: 6px;
+                    margin: 0.6rem 0;
+                }
+
+            .ocr-box {
+                background: #FAFAFA;
+                border-left: 3px solid #4F46E5;
+                padding: 0.65rem 0.85rem;
+                font-size: 0.88rem;
+                color: #27272A;
+            }
+
+            .transcript-row {
+                display: flex;
+                gap: 0.75rem;
+                padding: 0.45rem 0;
+                border-bottom: 1px solid #F4F4F5;
+                font-size: 0.9rem;
+                break-inside: avoid;
+            }
+
+            .ts {
+                font-weight: 600;
+                color: #4F46E5;
+                font-variant-numeric: tabular-nums;
+                min-width: 48px;
+            }
+
+            @@media print {
+                body {
+                    background: #FFFFFF;
+                    padding: 0;
+                }
+
+                .toolbar {
+                    display: none !important;
+                }
+
+                .sheet {
+                    border: none;
+                    border-radius: 0;
+                    padding: 0;
+                    max-width: 100%;
+                }
+            }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <a id="backLink" href="/" class="btn">&larr; Back to Player</a>
+        <button onclick="window.print()" class="btn btn-primary">Print / Save as PDF</button>
+    </div>
+
+    <div class="sheet" id="deckContent">
+        <p style="color:#71717A;">Building study deck from SQL Server...</p>
+    </div>
+
+    <script>
+            (async function () {
+                const sessionId = "@Html.Raw(ViewBag.SessionId)";
+                document.getElementById('backLink').href = `/Home/Player?id=${encodeURIComponent(sessionId)}`;
+
+                function fmt(sec) {
+                    const s = Math.max(0, Math.floor(sec || 0));
+                    return `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
+                }
+
+                const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/bundle`);
+                if (!res.ok) {
+                    document.getElementById('deckContent').innerHTML = '<p>Lecture not found.</p>';
+                    return;
+                }
+                const b = await res.json();
+                const s = b.session;
+                document.title = `${s.courseCode} Study Deck — ClassTrack`;
+
+                const markersHtml = (b.markers || []).length
+                    ? b.markers.map((m, i) => `
+                                <div class="marker-block">
+                                    <div style="font-weight:600; font-size:0.92rem;">Board Snapshot #${i + 1} <span class="ts">(${fmt(m.timestampOffset)})</span></div>
+                                    <img src="${m.imagePath}" alt="Board ${i + 1}" />
+                                    <div class="ocr-box"><strong>OCR Notes:</strong> ${m.ocrExtractedText ? m.ocrExtractedText : '<em>No OCR text extracted yet.</em>'}</div>
+                                </div>
+                            `).join('')
+                    : '<p style="color:#71717A; font-size:0.9rem;">No whiteboard snapshots recorded.</p>';
+
+                const transcriptsHtml = (b.transcripts || []).length
+                    ? b.transcripts.map(t => `
+                                <div class="transcript-row">
+                                    <span class="ts">${fmt(t.startOffset)}</span>
+                                    <span>${t.segmentText}</span>
+                                </div>
+                            `).join('')
+                    : '<p style="color:#71717A; font-size:0.9rem;">No spoken transcript recorded.</p>';
+
+                document.getElementById('deckContent').innerHTML = `
+                            <div class="deck-header">
+                                <span class="course-pill">${s.courseCode}</span>
+                                <h1 style="font-size:1.5rem; font-weight:700; letter-spacing:-0.02em;">${s.title || 'Untitled Lecture'}</h1>
+                                <div class="deck-meta">
+                                    Date: ${new Date(s.startTime).toLocaleDateString()} &nbsp;&bull;&nbsp;
+                                    Duration: ${fmt(s.durationSeconds)} &nbsp;&bull;&nbsp;
+                                    ${b.markers.length} Board Snap${b.markers.length === 1 ? '' : 's'} &nbsp;&bull;&nbsp;
+                                    Generated by ClassTrack
+                                </div>
+                            </div>
+                            <h2>Whiteboard Snapshots &amp; OCR Notes</h2>
+                            ${markersHtml}
+                            <h2>Spoken Transcript</h2>
+                            ${transcriptsHtml}
+                        `;
+            })();
+    </script>
+</body>
+</html>
