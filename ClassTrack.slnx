@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="ClassTrack.Tests/ClassTrack.Tests.csproj" />
+  <Project Path="ClassTrack/ClassTrack.csproj" />
+</Solution>
