@@ -3,6 +3,7 @@ using ClassTrack.Models;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using ClassTrack.Repositories;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -39,6 +40,10 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Limits.MaxRequestBodySize = 262_144_000;
 });
 
+// Register Repositories (Dependency Inversion Principle)
+builder.Services.AddScoped<ICourseRepository, CourseRepository>();
+
+builder.Services.AddControllersWithViews();
 builder.Services.AddControllersWithViews();
 
 var app = builder.Build();

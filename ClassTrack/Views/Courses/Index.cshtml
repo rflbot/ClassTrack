@@ -1,0 +1,82 @@
+﻿@model IEnumerable<ClassTrack.Models.Course>
+@{
+    ViewData["Title"] = "My Courses";
+    var search = ViewData["Search"] as string;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h2 class="fw-bold mb-1">My Courses</h2>
+        <p class="text-secondary mb-0">Organize your lectures and video notes by subject.</p>
+    </div>
+    <a asp-action="Create" class="btn ct-btn-primary fw-semibold px-3">
+        + New Course
+    </a>
+</div>
+
+<form asp-action="Index" method="get" class="row g-2 mb-4">
+    <div class="col-sm-8 col-md-5">
+        <input type="text" name="search" value="@search" class="form-control ct-input"
+               placeholder="Search by course code or title..." />
+    </div>
+    <div class="col-auto d-flex gap-2">
+        <button type="submit" class="btn btn-outline-secondary">Search</button>
+        @if (!string.IsNullOrWhiteSpace(search))
+        {
+            <a asp-action="Index" class="btn btn-outline-secondary">Clear</a>
+        }
+    </div>
+</form>
+
+@if (!Model.Any())
+{
+    <div class="card ct-card text-center py-5 px-3">
+        <div class="card-body">
+            <h5 class="fw-semibold mb-2">No courses found</h5>
+            <p class="text-secondary small mb-3">
+                @(string.IsNullOrWhiteSpace(search)
+                    ? "Create your first course (e.g., COMP 019 or COSC 201) to tag your study recordings."
+                    : $"No courses matched \"{search}\".")
+            </p>
+            <a asp-action="Create" class="btn ct-btn-primary btn-sm px-3">Create Course</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var course in Model)
+        {
+            <div class="col-md-6 col-lg-4">
+                <div class="card ct-card h-100 shadow-sm">
+                    <div class="card-body d-flex flex-column p-4">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <span class="badge rounded-pill px-3 py-2 fw-semibold"
+                                  style="background-color: @course.ColorHex; color: #FFFFFF;">
+                                @course.Code
+                            </span>
+                            <span class="small text-secondary">
+                                @course.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy")
+                            </span>
+                        </div>
+
+                        <h5 class="fw-semibold mb-3">@course.Title</h5>
+
+                        <div class="d-flex gap-3 small text-secondary mb-4 mt-auto">
+                            <span><strong>@course.Lectures.Count</strong> Lecture(s)</span>
+                            <span>&middot;</span>
+                            <span><strong>@course.VideoNotes.Count</strong> Video(s)</span>
+                        </div>
+
+                        <div class="d-flex gap-2 pt-3 border-top border-secondary-subtle">
+                            <a asp-action="Edit" asp-route-id="@course.Id"
+                               class="btn btn-sm btn-outline-secondary flex-fill">Edit</a>
+                            <a asp-action="Delete" asp-route-id="@course.Id"
+                               class="btn btn-sm btn-outline-danger flex-fill">Delete</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
