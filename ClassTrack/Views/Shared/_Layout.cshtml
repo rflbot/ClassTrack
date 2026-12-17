@@ -1,100 +1,438 @@
-﻿@using ClassTrack.Models
-@using Microsoft.AspNetCore.Identity
-@inject SignInManager<ApplicationUser> SignInManager
+﻿@using Microsoft.AspNetCore.Identity
+@using ClassTrack.Models
 @inject UserManager<ApplicationUser> UserManager
 @{
-    var currentUser = SignInManager.IsSignedIn(User) ? await UserManager.GetUserAsync(User) : null;
-    var theme = currentUser?.ThemePreference ?? "dark";
-    var accent = currentUser?.AccentColor ?? "#4F46E5";
+    var isAuth = User.Identity?.IsAuthenticated == true;
+    ApplicationUser? currentUser = isAuth ? await UserManager.GetUserAsync(User) : null;
+
+    var theme = string.Equals(currentUser?.ThemePreference, "light", StringComparison.OrdinalIgnoreCase)
+        ? "light"
+        : "dark";
+    var accent = !string.IsNullOrWhiteSpace(currentUser?.AccentColor)
+        ? currentUser.AccentColor
+        : "#3B82F6";
+
+    var displayName = !string.IsNullOrWhiteSpace(currentUser?.FullName)
+        ? currentUser.FullName
+        : (User.Identity?.Name ?? "Student");
+
+    var nameParts = displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    var initials = nameParts.Length >= 2
+        ? $"{nameParts[0][0]}{nameParts[^1][0]}".ToUpperInvariant()
+        : (displayName.Length >= 2 ? displayName[..2].ToUpperInvariant() : "CT");
+
+    var ctrl = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var act = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+
+    bool IsRoute(string targetCtrl, string? targetAct = null)
+    {
+        if (!string.Equals(ctrl, targetCtrl, StringComparison.OrdinalIgnoreCase)) return false;
+        return targetAct == null || string.Equals(act, targetAct, StringComparison.OrdinalIgnoreCase);
+    }
+
+    string NavClass(string targetCtrl, string? targetAct = null)
+        => IsRoute(targetCtrl, targetAct) ? "ct-nav-link active" : "ct-nav-link";
+
+    string NavLibraryClass(string targetCtrl, string excludedAct)
+        => (string.Equals(ctrl, targetCtrl, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(act, excludedAct, StringComparison.OrdinalIgnoreCase))
+            ? "ct-nav-link active"
+            : "ct-nav-link";
+
+    string MobileNavClass(string targetCtrl, string? excludedAct = null)
+    {
+        var ctrlMatch = string.Equals(ctrl, targetCtrl, StringComparison.OrdinalIgnoreCase);
+        if (!ctrlMatch) return "ct-mobile-item";
+        if (excludedAct != null && string.Equals(act, excludedAct, StringComparison.OrdinalIgnoreCase))
+            return "ct-mobile-item";
+        return "ct-mobile-item active";
+    }
+
+    var pageTitle = ViewData["Title"]?.ToString() ?? "ClassTrack";
+    var successMsg = (TempData["Success"] ?? TempData["SuccessMessage"])?.ToString();
+    var errorMsg = (TempData["Error"] ?? TempData["ErrorMessage"])?.ToString();
 }
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="@theme" style="--ct-accent: @accent;">
+<html lang="en" data-theme="@theme" style="--ct-accent: @accent;">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - ClassTrack</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="@(theme == "dark" ? "#0E1117" : "#FFFFFF")" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="ClassTrack" />
+    <title>@pageTitle — ClassTrack</title>
+    <link rel="icon" type="image/svg+xml" href="~/images/logo.svg" />
+    <link rel="apple-touch-icon" href="~/images/logo.svg" />
+    <link rel="manifest" href="~/manifest.json" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @await RenderSectionAsync("Styles", required: false)
 </head>
-<body class="ct-body d-flex flex-column min-vh-100">
-    <header>
-        <nav class="navbar navbar-expand-lg ct-navbar border-bottom">
-            <div class="container">
-                <a class="navbar-brand fw-bold d-flex align-items-center gap-2" asp-controller="Home" asp-action="Index">
-                    <span class="ct-brand-dot"></span>
-                    <span>ClassTrack</span>
-                </a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="collapse navbar-collapse" id="mainNav">
-                    @if (currentUser != null)
-                    {
-                        <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-                            <li class="nav-item">
-                                <a class="nav-link" asp-controller="Home" asp-action="Index">Dashboard</a>
+<body class="@(isAuth ? "ct-app-body" : "ct-public-body")">
+
+    @if (isAuth)
+    {
+        <div class="ct-shell">
+            <!-- Mobile Sidebar Backdrop -->
+            <div class="ct-sidebar-backdrop" id="ctSidebarBackdrop"></div>
+
+            <!-- Persistent Left Sidebar -->
+            <aside class="ct-sidebar" id="ctSidebar" aria-label="Primary Navigation">
+                <div class="ct-sidebar-header">
+                    <a class="ct-brand" asp-controller="Home" asp-action="Index">
+                        <span class="ct-brand-mark">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M3 8V5a2 2 0 0 1 2-2h3" stroke="currentColor" stroke-width="2" />
+                                <path d="M16 3h3a2 2 0 0 1 2 2v3" stroke="currentColor" stroke-width="2" />
+                                <path d="M21 16v3a2 2 0 0 1-2 2h-3" stroke="currentColor" stroke-width="2" />
+                                <path d="M8 21H5a2 2 0 0 1-2-2v-3" stroke="currentColor" stroke-width="2" />
+                                <line x1="8" y1="10.5" x2="8" y2="13.5" stroke="var(--ct-text)" stroke-width="2" />
+                                <line x1="10.7" y1="8" x2="10.7" y2="16" stroke="currentColor" stroke-width="2" />
+                                <line x1="13.3" y1="6.8" x2="13.3" y2="17.2" stroke="var(--ct-text)" stroke-width="2" />
+                                <line x1="16" y1="9.5" x2="16" y2="14.5" stroke="currentColor" stroke-width="2" />
+                            </svg>
+                        </span>
+                        <span class="ct-brand-text">ClassTrack</span>
+                    </a>
+                    <button type="button" class="ct-icon-btn d-lg-none" id="ctSidebarClose" aria-label="Close navigation">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="18" y1="6" x2="6" y2="18" />
+                            <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Quick Capture Primary Action -->
+                <div class="ct-sidebar-cta">
+                    <div class="dropdown w-100">
+                        <button class="btn ct-btn-accent w-100 d-flex align-items-center justify-content-between" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <span class="d-flex align-items-center gap-2">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                                    <line x1="12" y1="5" x2="12" y2="19" />
+                                    <line x1="5" y1="12" x2="19" y2="12" />
+                                </svg>
+                                <span>New Study Item</span>
+                            </span>
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="6 9 12 15 18 9" />
+                            </svg>
+                        </button>
+                        <ul class="dropdown-menu ct-dropdown-menu w-100 mt-2">
+                            <li>
+                                <a class="dropdown-item ct-dropdown-item" asp-controller="Lectures" asp-action="Capture">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                                        <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                                        <line x1="12" y1="19" x2="12" y2="23" />
+                                    </svg>
+                                    <span>Capture Lecture</span>
+                                </a>
                             </li>
-                            <li class="nav-item">
-                                <a class="nav-link" asp-controller="Courses" asp-action="Index">Courses</a>
+                            <li>
+                                <a class="dropdown-item ct-dropdown-item" asp-controller="Videos" asp-action="Record">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <polygon points="23 7 16 12 23 17 23 7" />
+                                        <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+                                    </svg>
+                                    <span>Record / Upload Video</span>
+                                </a>
                             </li>
-                            <li class="nav-item">
-                                <a class="nav-link" asp-controller="Lectures" asp-action="Index">Lectures</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" asp-controller="Videos" asp-action="Index">Video Vault</a>
+                            <li><hr class="dropdown-divider ct-divider" /></li>
+                            <li>
+                                <a class="dropdown-item ct-dropdown-item" asp-controller="Courses" asp-action="Create">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                                        <line x1="12" y1="11" x2="12" y2="17" />
+                                        <line x1="9" y1="14" x2="15" y2="14" />
+                                    </svg>
+                                    <span>Add Course</span>
+                                </a>
                             </li>
                         </ul>
-
-                        <div class="d-flex align-items-center gap-2">
-                            <a class="btn btn-sm btn-outline-secondary" asp-controller="Account" asp-action="Settings">
-                                Customize
-                            </a>
-                            <span class="small text-secondary d-none d-md-inline px-1">@currentUser.FullName</span>
-                            <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
-                                <button type="submit" class="btn btn-sm btn-outline-danger">Log out</button>
-                            </form>
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="ms-auto d-flex gap-2">
-                            <a class="btn btn-sm btn-outline-secondary" asp-controller="Account" asp-action="Login">Sign In</a>
-                            <a class="btn btn-sm ct-btn-primary" asp-controller="Account" asp-action="Register">Get Started</a>
-                        </div>
-                    }
+                    </div>
                 </div>
-            </div>
-        </nav>
-    </header>
 
-    <main class="container py-4 flex-grow-1">
-        @if (TempData["Success"] != null)
-        {
-            <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
-                @TempData["Success"]
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-        }
-        @if (TempData["Error"] != null)
-        {
-            <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
-                @TempData["Error"]
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-        }
+                <!-- Grouped Navigation -->
+                <nav class="ct-nav">
+                    <div class="ct-nav-section">
+                        <div class="ct-nav-label">Workspace</div>
+                        <a class="@NavClass("Home")" asp-controller="Home" asp-action="Index">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="3" width="7" height="9" rx="1" />
+                                <rect x="14" y="3" width="7" height="5" rx="1" />
+                                <rect x="14" y="12" width="7" height="9" rx="1" />
+                                <rect x="3" y="16" width="7" height="5" rx="1" />
+                            </svg>
+                            <span>Dashboard</span>
+                        </a>
+                        <a class="@NavClass("Courses")" asp-controller="Courses" asp-action="Index">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                            </svg>
+                            <span>Courses</span>
+                        </a>
+                    </div>
 
-        @RenderBody()
-    </main>
+                    <div class="ct-nav-section">
+                        <div class="ct-nav-label">Study Library</div>
+                        <a class="@NavLibraryClass("Lectures", "Capture")" asp-controller="Lectures" asp-action="Index">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                <polyline points="14 2 14 8 20 8" />
+                                <line x1="16" y1="13" x2="8" y2="13" />
+                                <line x1="16" y1="17" x2="8" y2="17" />
+                            </svg>
+                            <span>Lectures &amp; OCR</span>
+                        </a>
+                        <a class="@NavLibraryClass("Videos", "Record")" asp-controller="Videos" asp-action="Index">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18" />
+                                <polygon points="10 8 16 12 10 16 10 8" />
+                            </svg>
+                            <span>Video Vault</span>
+                        </a>
+                    </div>
 
-    <footer class="border-top py-3 mt-auto">
-        <div class="container d-flex justify-content-between small text-secondary">
-            <span>&copy; 2026 ClassTrack</span>
-            <span>ASP.NET Core MVC &middot; EF Core &middot; SQL Server</span>
+                    <div class="ct-nav-section">
+                        <div class="ct-nav-label">Capture Tools</div>
+                        <a class="@NavClass("Lectures", "Capture")" asp-controller="Lectures" asp-action="Capture">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                                <line x1="12" y1="19" x2="12" y2="23" />
+                            </svg>
+                            <span>Lecture Studio</span>
+                        </a>
+                        <a class="@NavClass("Videos", "Record")" asp-controller="Videos" asp-action="Record">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <polygon points="23 7 16 12 23 17 23 7" />
+                                <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+                            </svg>
+                            <span>Video Recorder</span>
+                        </a>
+                    </div>
+                </nav>
+
+                <!-- User Profile & Settings Footer -->
+                <div class="ct-sidebar-footer">
+                    <a class="@NavClass("Account", "Settings") mb-2" asp-controller="Account" asp-action="Settings">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="3" />
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                        </svg>
+                        <span>Customize</span>
+                    </a>
+
+                    <div class="ct-user-card">
+                        <div class="ct-avatar">@initials</div>
+                        <div class="ct-user-meta">
+                            <div class="ct-user-name" title="@displayName">@displayName</div>
+                            <div class="ct-user-sub">@(theme == "dark" ? "City Nights" : "Clean Paper")</div>
+                        </div>
+                        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="ct-icon-btn" title="Sign out" aria-label="Sign out">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                                    <polyline points="16 17 21 12 16 7" />
+                                    <line x1="21" y1="12" x2="9" y2="12" />
+                                </svg>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Main Workspace Column -->
+            <div class="ct-main-wrap">
+                <!-- Sticky Top Command Bar -->
+                <header class="ct-topbar">
+                    <div class="d-flex align-items-center gap-3 min-w-0">
+                        <button type="button" class="ct-icon-btn d-lg-none" id="ctSidebarOpen" aria-label="Open navigation">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="3" y1="6" x2="21" y2="6" />
+                                <line x1="3" y1="12" x2="21" y2="12" />
+                                <line x1="3" y1="18" x2="21" y2="18" />
+                            </svg>
+                        </button>
+                        <div class="ct-breadcrumb-title text-truncate">@pageTitle</div>
+                    </div>
+
+                    <!-- Global Quick Search (Press '/' to focus) -->
+                    <form class="ct-global-search d-none d-md-flex" asp-controller="Lectures" asp-action="Index" method="get">
+                        <svg class="ct-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="11" cy="11" r="8" />
+                            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                        </svg>
+                        <input type="search" id="ctGlobalSearch" name="search" placeholder="Search lectures, transcripts, board OCR..." autocomplete="off" />
+                        <kbd class="ct-kbd">/</kbd>
+                    </form>
+
+                    <div class="d-flex align-items-center gap-2">
+                        <a class="btn btn-sm ct-btn-ghost d-none d-sm-inline-flex align-items-center gap-1" asp-controller="Lectures" asp-action="Capture">
+                            <span class="ct-rec-dot"></span> Capture
+                        </a>
+                    </div>
+                </header>
+
+                <!-- Content Container -->
+                <main class="ct-content" role="main">
+                    @if (!string.IsNullOrWhiteSpace(successMsg))
+                    {
+                        <div class="ct-toast ct-toast-success alert alert-dismissible fade show" role="alert">
+                            <span>@successMsg</span>
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                        </div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(errorMsg))
+                    {
+                        <div class="ct-toast ct-toast-danger alert alert-dismissible fade show" role="alert">
+                            <span>@errorMsg</span>
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                        </div>
+                    }
+
+                    @RenderBody()
+                </main>
+
+                <!-- Mobile Bottom App Bar (Visible on Phones & Tablets < 992px) -->
+                <nav class="ct-mobile-nav d-lg-none" aria-label="Mobile Navigation">
+                    <a class="@MobileNavClass("Home")" asp-controller="Home" asp-action="Index">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="3" width="7" height="9" rx="1" />
+                            <rect x="14" y="3" width="7" height="5" rx="1" />
+                            <rect x="14" y="12" width="7" height="9" rx="1" />
+                            <rect x="3" y="16" width="7" height="5" rx="1" />
+                        </svg>
+                        <span>Home</span>
+                    </a>
+
+                    <a class="@MobileNavClass("Courses")" asp-controller="Courses" asp-action="Index">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                        </svg>
+                        <span>Courses</span>
+                    </a>
+
+                    <a class="ct-mobile-fab" asp-controller="Lectures" asp-action="Capture" aria-label="Capture Lecture">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                            <line x1="12" y1="19" x2="12" y2="23" />
+                        </svg>
+                    </a>
+
+                    <a class="@MobileNavClass("Lectures", "Capture")" asp-controller="Lectures" asp-action="Index">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                            <polyline points="14 2 14 8 20 8" />
+                        </svg>
+                        <span>Lectures</span>
+                    </a>
+
+                    <a class="@MobileNavClass("Videos")" asp-controller="Videos" asp-action="Index">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18" />
+                            <polygon points="10 8 16 12 10 16 10 8" />
+                        </svg>
+                        <span>Videos</span>
+                    </a>
+                </nav>
+            </div>
         </div>
-    </footer>
+    }
+    else
+    {
+        <!-- Clean Public / Auth Shell -->
+        <div class="ct-public-shell">
+            <header class="ct-public-header">
+                <div class="container d-flex align-items-center justify-content-between">
+                    <a class="ct-brand" asp-controller="Home" asp-action="Index">
+                        <span class="ct-brand-mark">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M3 8V5a2 2 0 0 1 2-2h3" stroke="currentColor" stroke-width="2" />
+                                <path d="M16 3h3a2 2 0 0 1 2 2v3" stroke="currentColor" stroke-width="2" />
+                                <path d="M21 16v3a2 2 0 0 1-2 2h-3" stroke="currentColor" stroke-width="2" />
+                                <path d="M8 21H5a2 2 0 0 1-2-2v-3" stroke="currentColor" stroke-width="2" />
+                                <line x1="8" y1="10.5" x2="8" y2="13.5" stroke="var(--ct-text)" stroke-width="2" />
+                                <line x1="10.7" y1="8" x2="10.7" y2="16" stroke="currentColor" stroke-width="2" />
+                                <line x1="13.3" y1="6.8" x2="13.3" y2="17.2" stroke="var(--ct-text)" stroke-width="2" />
+                                <line x1="16" y1="9.5" x2="16" y2="14.5" stroke="currentColor" stroke-width="2" />
+                            </svg>
+                        </span>
+                        <span class="ct-brand-text">ClassTrack</span>
+                    </a>
+                    <div class="d-flex align-items-center gap-2">
+                        <a class="btn btn-sm ct-btn-ghost" asp-controller="Account" asp-action="Login">Sign In</a>
+                        <a class="btn btn-sm ct-btn-accent" asp-controller="Account" asp-action="Register">Get Started</a>
+                    </div>
+                </div>
+            </header>
 
+            <main class="ct-public-main container" role="main">
+                @if (!string.IsNullOrWhiteSpace(successMsg))
+                {
+                    <div class="ct-toast ct-toast-success alert alert-dismissible fade show mx-auto" style="max-width: 520px;" role="alert">
+                        <span>@successMsg</span>
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(errorMsg))
+                {
+                    <div class="ct-toast ct-toast-danger alert alert-dismissible fade show mx-auto" style="max-width: 520px;" role="alert">
+                        <span>@errorMsg</span>
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                }
+
+                @RenderBody()
+            </main>
+        </div>
+    }
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            const sidebar = document.getElementById('ctSidebar');
+            const backdrop = document.getElementById('ctSidebarBackdrop');
+            const openBtn = document.getElementById('ctSidebarOpen');
+            const closeBtn = document.getElementById('ctSidebarClose');
+            const searchInput = document.getElementById('ctGlobalSearch');
+
+            function toggleSidebar(open) {
+                if (!sidebar || !backdrop) return;
+                sidebar.classList.toggle('is-open', open);
+                backdrop.classList.toggle('is-open', open);
+            }
+
+            openBtn?.addEventListener('click', () => toggleSidebar(true));
+            closeBtn?.addEventListener('click', () => toggleSidebar(false));
+            backdrop?.addEventListener('click', () => toggleSidebar(false));
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === '/' && searchInput) {
+                    const tag = (document.activeElement?.tagName || '').toLowerCase();
+                    if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+                        e.preventDefault();
+                        searchInput.focus();
+                    }
+                } else if (e.key === 'Escape') {
+                    toggleSidebar(false);
+                }
+            });
+
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('/sw.js').catch(() => { });
+            }
+        })();
+    </script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

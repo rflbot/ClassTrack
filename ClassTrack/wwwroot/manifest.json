@@ -1,0 +1,19 @@
+{
+  "name": "ClassTrack — Study Workspace",
+  "short_name": "ClassTrack",
+  "description": "Multimodal lecture capture, OCR whiteboard notes, and Video Vault.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0A0C10",
+  "theme_color": "#0E1117",
+  "icons": [
+    {
+      "src": "/images/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

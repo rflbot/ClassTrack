@@ -58,6 +58,7 @@ namespace ClassTrack.Controllers
 
             foreach (var error in result.Errors)
             {
+                if (error.Code == "DuplicateUserName") continue;
                 ModelState.AddModelError(string.Empty, error.Description);
             }
 
