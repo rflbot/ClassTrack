@@ -1,0 +1,139 @@
+﻿@{
+    ViewData["Title"] = "Capture Lecture";
+    var courses = ViewBag.Courses as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2 class="fw-bold mb-1">Lecture Capture Studio</h2>
+        <p class="text-secondary mb-0">Record synchronized audio + timestamped whiteboard snapshots, or upload files from your device.</p>
+    </div>
+    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Back to Library</a>
+</div>
+
+<form id="captureForm" class="row g-4">
+    @Html.AntiForgeryToken()
+
+    <!-- Left Column: Metadata + Recorder Controls -->
+    <div class="col-lg-5">
+        <div class="card ct-card shadow-sm h-100">
+            <div class="card-body p-4">
+                <h6 class="text-uppercase text-secondary fw-semibold small mb-3">1. Session Details</h6>
+
+                <div class="mb-3">
+                    <label for="lectureTitle" class="form-label small fw-semibold">Lecture Title *</label>
+                    <input type="text" id="lectureTitle" class="form-control ct-input"
+                           placeholder="e.g., Week 8: Entity Framework Core & SOLID" required />
+                </div>
+
+                <div class="mb-3">
+                    <label for="lectureCourse" class="form-label small fw-semibold">Course</label>
+                    <select id="lectureCourse" class="form-select ct-input">
+                        <option value="">-- Unassigned --</option>
+                        @foreach (var c in courses)
+                        {
+                            <option value="@c.Value">@c.Text</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="mb-4">
+                    <label for="lectureNotes" class="form-label small fw-semibold">Quick Notes</label>
+                    <textarea id="lectureNotes" rows="3" class="form-control ct-input"
+                              placeholder="Key takeaways or reminders..."></textarea>
+                </div>
+
+                <hr class="my-4 border-secondary-subtle" />
+
+                <h6 class="text-uppercase text-secondary fw-semibold small mb-3">2. Audio Recording</h6>
+                <div class="d-flex align-items-center justify-content-between p-3 rounded border border-secondary-subtle mb-3">
+                    <div>
+                        <div class="small text-secondary">Elapsed Time</div>
+                        <div id="timerDisplay" class="fs-3 fw-bold font-monospace">00:00</div>
+                    </div>
+                    <span id="recStatusBadge" class="badge text-bg-secondary">Ready</span>
+                </div>
+
+                <div class="d-flex gap-2 mb-3">
+                    <button type="button" id="btnStartRec" class="btn ct-btn-primary flex-fill fw-semibold">
+                        Start Recording
+                    </button>
+                    <button type="button" id="btnStopRec" class="btn btn-danger flex-fill fw-semibold" disabled>
+                        Stop
+                    </button>
+                </div>
+
+                <div class="mb-3">
+                    <label for="audioUploadFallback" class="form-label small text-secondary">
+                        Or upload an existing audio file (Lab PC fallback):
+                    </label>
+                    <input type="file" id="audioUploadFallback" accept="audio/*" class="form-control form-control-sm ct-input" />
+                </div>
+
+                <div class="mb-4">
+                    <label for="liveTranscript" class="form-label small fw-semibold">Live Speech Transcript</label>
+                    <textarea id="liveTranscript" rows="4" class="form-control ct-input small"
+                              placeholder="Auto-transcribed speech appears here (you can also type or edit manually)..."></textarea>
+                </div>
+
+                <div id="saveError" class="alert alert-danger py-2 small d-none"></div>
+
+                <button type="submit" id="btnSaveSession" class="btn ct-btn-primary w-100 py-2 fw-semibold">
+                    Save Lecture Session
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Live Camera & Timestamped Snapshots -->
+    <div class="col-lg-7">
+        <div class="card ct-card shadow-sm h-100">
+            <div class="card-body p-4 d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6 class="text-uppercase text-secondary fw-semibold small mb-0">3. Whiteboard Camera &amp; Snapshots</h6>
+                    <button type="button" id="btnEnableCamera" class="btn btn-sm btn-outline-secondary">
+                        Enable Camera
+                    </button>
+                </div>
+
+                <div class="ratio ratio-16x9 bg-black rounded overflow-hidden mb-3 position-relative border border-secondary-subtle">
+                    <video id="cameraPreview" autoplay playsinline muted class="w-100 h-100 object-fit-cover d-none"></video>
+                    <div id="cameraPlaceholder" class="d-flex flex-column justify-content-center align-items-center text-secondary p-3 text-center">
+                        <div class="fw-semibold mb-1">Camera Offline</div>
+                        <div class="small">Click "Enable Camera" to snap live board photos, or upload board images below.</div>
+                    </div>
+                </div>
+                <canvas id="captureCanvas" class="d-none"></canvas>
+
+                <div class="row g-2 mb-4">
+                    <div class="col-sm-6">
+                        <button type="button" id="btnSnapBoard" class="btn ct-btn-primary w-100 fw-semibold" disabled>
+                            Capture Board at Current Time
+                        </button>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="btn btn-outline-secondary w-100 mb-0">
+                            Upload Board Image(s)
+                            <input type="file" id="boardUploadFallback" accept="image/*" multiple class="d-none" />
+                        </label>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="small fw-semibold">Captured Timeline Snapshots (<span id="snapCount">0</span>)</span>
+                    <span class="small text-secondary">Anchored to elapsed audio time</span>
+                </div>
+
+                <div id="snapshotList" class="row g-2 flex-grow-1">
+                    <div id="emptySnapState" class="col-12 text-center text-secondary small py-4 border border-dashed rounded">
+                        No board snapshots captured yet.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <script src="~/js/lecture-capture.js" asp-append-version="true"></script>
+}
