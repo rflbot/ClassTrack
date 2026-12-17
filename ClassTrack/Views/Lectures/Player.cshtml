@@ -1,0 +1,223 @@
+﻿@using System.Globalization
+@using System.Text.Json
+@model ClassTrack.Models.Lecture
+@{
+    ViewData["Title"] = Model.Title;
+    var defaultSpeed = Convert.ToDouble(ViewData["DefaultPlaybackSpeed"] ?? 1.0);
+    var autoOcr = Convert.ToBoolean(ViewData["AutoRunOcr"] ?? false);
+
+    var snapshotsJson = JsonSerializer.Serialize(
+        Model.Snapshots.OrderBy(s => s.TimestampSeconds).Select(s => new
+        {
+            id = s.Id,
+            imagePath = s.ImagePath,
+            timestampSeconds = s.TimestampSeconds,
+            caption = s.Caption ?? "",
+            ocrText = s.OcrText ?? ""
+        }));
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+        <div class="d-flex align-items-center gap-2 mb-1">
+            @if (Model.Course != null)
+            {
+                <span class="badge rounded-pill px-2 py-1"
+                      style="background-color: @Model.Course.ColorHex; color: #FFFFFF;">
+                    @Model.Course.Code
+                </span>
+            }
+            <span class="small text-secondary">
+                @Model.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy h:mm tt")
+            </span>
+        </div>
+        <h2 class="fw-bold mb-0">@Model.Title</h2>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-secondary">Edit Info</a>
+        <a asp-action="Delete" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-danger">Delete</a>
+        <a asp-action="Index" class="btn btn-sm btn-outline-secondary">Back to Library</a>
+    </div>
+</div>
+
+@Html.AntiForgeryToken()
+
+<!-- Audio & Speed Controls -->
+<div class="card ct-card shadow-sm mb-4">
+    <div class="card-body p-4">
+        @if (!string.IsNullOrEmpty(Model.AudioPath))
+        {
+            <audio id="lectureAudio" controls class="w-100 mb-3" src="@Model.AudioPath"></audio>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="small text-secondary fw-semibold">Speed:</span>
+                    @foreach (var spd in new[] { 0.75, 1.0, 1.25, 1.5, 1.75, 2.0 })
+                    {
+                        var spdStr = spd.ToString("0.##", CultureInfo.InvariantCulture);
+                        <button type="button" class="btn btn-sm btn-outline-secondary ct-speed-btn" data-speed="@spdStr">
+                            @(spdStr)x
+                        </button>
+                    }
+                </div>
+                <span class="small text-secondary">
+                    Default speed: <strong>@defaultSpeed.ToString("0.##", CultureInfo.InvariantCulture)x</strong>
+                </span>
+            </div>
+        }
+        else
+        {
+            <div class="text-secondary small">No audio track attached to this lecture session.</div>
+        }
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left: Synchronized Whiteboard Viewer + OCR -->
+    <div class="col-lg-7">
+        <div class="card ct-card shadow-sm mb-4">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6 class="text-uppercase text-secondary fw-semibold small mb-0">Synchronized Whiteboard Viewer</h6>
+                    <span id="activeTimestampBadge" class="badge text-bg-secondary font-monospace">00:00</span>
+                </div>
+
+                @if (Model.Snapshots.Any())
+                {
+                    <div class="bg-black rounded overflow-hidden border border-secondary-subtle mb-3 text-center">
+                        <img id="activeBoardImg" src="@Model.Snapshots.First().ImagePath"
+                             alt="Active Whiteboard Snapshot"
+                             class="img-fluid" style="max-height: 400px; object-fit: contain;" />
+                    </div>
+
+                    <!-- Timeline Pins -->
+                    <div class="mb-3">
+                        <div class="small text-secondary mb-2">Timeline Snapshot Pins (Click to jump audio):</div>
+                        <div id="timelinePins" class="d-flex flex-wrap gap-2"></div>
+                    </div>
+
+                    <!-- Editable Caption & OCR Panel -->
+                    <div class="border-top border-secondary-subtle pt-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small fw-semibold">Board Caption &amp; OCR Text</span>
+                            <div class="d-flex gap-2">
+                                <button type="button" id="btnRunOcr" class="btn btn-sm btn-outline-info">
+                                    Run OCR Scan
+                                </button>
+                                <button type="button" id="btnSaveBoardNotes" class="btn btn-sm ct-btn-primary">
+                                    Save Board Notes
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="ocrStatus" class="small text-secondary mb-2"></div>
+
+                        <div class="mb-2">
+                            <input type="text" id="boardCaptionInput" class="form-control form-control-sm ct-input"
+                                   placeholder="Board caption..." />
+                        </div>
+                        <div>
+                            <textarea id="boardOcrInput" rows="4" class="form-control form-control-sm ct-input font-monospace"
+                                      placeholder="Extracted OCR text will appear here (editable & searchable)..."></textarea>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="text-center text-secondary py-5 small">
+                        No whiteboard snapshots attached yet. Upload one below.
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Upload Additional Board Snapshot -->
+        <div class="card ct-card shadow-sm">
+            <div class="card-body p-4">
+                <h6 class="text-uppercase text-secondary fw-semibold small mb-3">Add Board Snapshot</h6>
+                <form asp-action="AddSnapshot" method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
+                    <input type="hidden" name="lectureId" value="@Model.Id" />
+                    <div class="col-md-4">
+                        <label class="form-label small">Image *</label>
+                        <input type="file" name="imageFile" accept="image/*" class="form-control form-control-sm ct-input" required />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small">Timestamp (sec)</label>
+                        <input type="number" id="newSnapSeconds" name="timestampSeconds" value="0" min="0"
+                               class="form-control form-control-sm ct-input" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small">Caption</label>
+                        <input type="text" name="caption" placeholder="e.g., Formula 2"
+                               class="form-control form-control-sm ct-input" />
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-sm ct-btn-primary w-100">Add</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right: Notes, Transcript & Snapshot Management -->
+    <div class="col-lg-5">
+        <div class="card ct-card shadow-sm mb-4">
+            <div class="card-body p-4">
+                <h6 class="text-uppercase text-secondary fw-semibold small mb-2">Study Notes</h6>
+                <p class="small mb-4" style="white-space: pre-wrap;">@(string.IsNullOrWhiteSpace(Model.Notes) ? "No study notes added." : Model.Notes)</p>
+
+                <hr class="border-secondary-subtle" />
+
+                <h6 class="text-uppercase text-secondary fw-semibold small mb-2">Lecture Transcript</h6>
+                <div class="small text-secondary p-3 rounded border border-secondary-subtle"
+                     style="max-height: 260px; overflow-y: auto; white-space: pre-wrap;">
+                    @(string.IsNullOrWhiteSpace(Model.TranscriptText) ? "No transcript recorded." : Model.TranscriptText)
+                </div>
+            </div>
+        </div>
+
+        @if (Model.Snapshots.Any())
+        {
+            <div class="card ct-card shadow-sm">
+                <div class="card-body p-4">
+                    <h6 class="text-uppercase text-secondary fw-semibold small mb-3">Manage Snapshots (@Model.Snapshots.Count)</h6>
+                    <div class="d-flex flex-column gap-2">
+                        @foreach (var snap in Model.Snapshots.OrderBy(s => s.TimestampSeconds))
+                        {
+                            var ts = TimeSpan.FromSeconds(snap.TimestampSeconds).ToString(@"mm\:ss");
+                            <div class="d-flex align-items-center justify-content-between gap-2 p-2 rounded border border-secondary-subtle">
+                                <div class="d-flex align-items-center gap-2 text-truncate">
+                                    <img src="@snap.ImagePath" alt="thumb" width="44" height="32" class="rounded object-fit-cover" />
+                                    <div class="text-truncate small">
+                                        <span class="badge text-bg-secondary font-monospace me-1">@ts</span>
+                                        <span>@(snap.Caption ?? "Board Snapshot")</span>
+                                    </div>
+                                </div>
+                                <form asp-action="DeleteSnapshot" method="post" class="d-inline">
+                                    <input type="hidden" name="snapshotId" value="@snap.Id" />
+                                    <input type="hidden" name="lectureId" value="@Model.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2"
+                                            onclick="return confirm('Delete this snapshot?');">
+                                        &times;
+                                    </button>
+                                </form>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script>
+        window.CLASSTRACK_PLAYER = {
+            snapshots: @Html.Raw(snapshotsJson),
+            defaultSpeed: @defaultSpeed.ToString("0.##", CultureInfo.InvariantCulture),
+            autoRunOcr: @(autoOcr ? "true" : "false"),
+            updateUrl: '@Url.Action("UpdateSnapshotNotes", "Lectures")'
+        };
+    </script>
+    <script src="~/js/lecture-player.js" asp-append-version="true"></script>
+}

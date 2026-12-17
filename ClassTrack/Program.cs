@@ -42,6 +42,7 @@ builder.WebHost.ConfigureKestrel(options =>
 
 // Register Repositories (Dependency Inversion Principle)
 builder.Services.AddScoped<ICourseRepository, CourseRepository>();
+builder.Services.AddScoped<ILectureRepository, LectureRepository>();
 
 builder.Services.AddControllersWithViews();
 builder.Services.AddControllersWithViews();

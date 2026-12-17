@@ -1,0 +1,133 @@
+﻿@model IEnumerable<ClassTrack.Models.Lecture>
+@{
+    ViewData["Title"] = "Lecture Library";
+    var search = ViewData["Search"] as string;
+    var selectedCourseId = ViewData["CourseId"] as int?;
+    var courses = ViewBag.Courses as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h2 class="fw-bold mb-1">Lecture Library</h2>
+        <p class="text-secondary mb-0">Search across titles, transcripts, notes, and OCR board snapshots.</p>
+    </div>
+    <a asp-action="Capture" class="btn ct-btn-primary fw-semibold px-3">
+        + Record New Lecture
+    </a>
+</div>
+
+<!-- Multimodal Search & Course Filter -->
+<form asp-action="Index" method="get" class="row g-2 mb-4">
+    <div class="col-md-5">
+        <input type="text" name="search" value="@search" class="form-control ct-input"
+               placeholder="Search titles, transcripts, or whiteboard OCR text..." />
+    </div>
+    <div class="col-md-4">
+        <select name="courseId" class="form-select ct-input">
+            <option value="">All Courses</option>
+            @foreach (var c in courses)
+            {
+                <option value="@c.Value" selected="@(c.Value == selectedCourseId?.ToString())">@c.Text</option>
+            }
+        </select>
+    </div>
+    <div class="col-auto d-flex gap-2">
+        <button type="submit" class="btn btn-outline-secondary">Filter</button>
+        @if (!string.IsNullOrWhiteSpace(search) || selectedCourseId.HasValue)
+        {
+            <a asp-action="Index" class="btn btn-outline-secondary">Reset</a>
+        }
+    </div>
+</form>
+
+@if (!Model.Any())
+{
+    <div class="card ct-card text-center py-5 px-3">
+        <div class="card-body">
+            <h5 class="fw-semibold mb-2">No lectures yet</h5>
+            <p class="text-secondary small mb-3">
+                @(string.IsNullOrWhiteSpace(search)
+                    ? "Start a live audio + board capture session or upload study media to build your library."
+                    : $"No lectures, transcripts, or OCR boards matched \"{search}\".")
+            </p>
+            <a asp-action="Capture" class="btn ct-btn-primary btn-sm px-3">Start Capture</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var lecture in Model)
+        {
+            var matchedOcr = !string.IsNullOrWhiteSpace(search) &&
+                lecture.Snapshots.Any(s =>
+                    (s.OcrText?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (s.Caption?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false));
+            var matchedTranscript = !string.IsNullOrWhiteSpace(search) &&
+                (lecture.TranscriptText?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false);
+
+            <div class="col-md-6 col-lg-4">
+                <div class="card ct-card h-100 shadow-sm">
+                    <div class="card-body d-flex flex-column p-4">
+                        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                            @if (lecture.Course != null)
+                            {
+                                <span class="badge rounded-pill px-2 py-1"
+                                      style="background-color: @lecture.Course.ColorHex; color: #FFFFFF;">
+                                    @lecture.Course.Code
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="badge rounded-pill text-bg-secondary">Unassigned</span>
+                            }
+
+                            <form asp-action="TogglePin" asp-route-id="@lecture.Id" method="post" class="d-inline">
+                                <button type="submit" class="btn btn-sm p-0 border-0 text-secondary" title="Toggle Pin">
+                                    @(lecture.IsPinned ? "Pinned" : "Pin")
+                                </button>
+                            </form>
+                        </div>
+
+                        <h5 class="fw-semibold mb-2">
+                            <a asp-action="Player" asp-route-id="@lecture.Id" class="text-decoration-none text-reset">
+                                @lecture.Title
+                            </a>
+                        </h5>
+
+                        <div class="d-flex flex-wrap gap-2 small text-secondary mb-3">
+                            <span>@lecture.GetFormattedDuration()</span>
+                            <span>&middot;</span>
+                            <span>@lecture.Snapshots.Count board(s)</span>
+                            <span>&middot;</span>
+                            <span>@lecture.CreatedAt.ToLocalTime().ToString("MMM dd")</span>
+                        </div>
+
+                        @if (matchedOcr || matchedTranscript)
+                        {
+                            <div class="d-flex flex-wrap gap-1 mb-3">
+                                @if (matchedOcr)
+                                {
+                                    <span class="badge text-bg-info">Matched in Board OCR</span>
+                                }
+                                @if (matchedTranscript)
+                                {
+                                    <span class="badge text-bg-primary">Matched in Transcript</span>
+                                }
+                            </div>
+                        }
+
+                        <div class="d-flex gap-2 mt-auto pt-3 border-top border-secondary-subtle">
+                            <a asp-action="Player" asp-route-id="@lecture.Id"
+                               class="btn btn-sm ct-btn-primary flex-fill">Open Player</a>
+                            <a asp-action="Edit" asp-route-id="@lecture.Id"
+                               class="btn btn-sm btn-outline-secondary">Edit</a>
+                            <a asp-action="Delete" asp-route-id="@lecture.Id"
+                               class="btn btn-sm btn-outline-danger">Delete</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
