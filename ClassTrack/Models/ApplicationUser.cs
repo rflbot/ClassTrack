@@ -11,7 +11,7 @@ namespace ClassTrack.Models
         public string FullName { get; set; } = string.Empty;
 
         [StringLength(20)]
-        public string ThemePreference { get; set; } = "dark";
+        public string ThemePreference { get; set; } = "light";
 
         [StringLength(7)]
         public string AccentColor { get; set; } = "#4F46E5";

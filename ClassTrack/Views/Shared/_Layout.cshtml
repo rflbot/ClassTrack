@@ -5,9 +5,9 @@
     var isAuth = User.Identity?.IsAuthenticated == true;
     ApplicationUser? currentUser = isAuth ? await UserManager.GetUserAsync(User) : null;
 
-    var theme = string.Equals(currentUser?.ThemePreference, "light", StringComparison.OrdinalIgnoreCase)
-        ? "light"
-        : "dark";
+    var theme = string.Equals(currentUser?.ThemePreference, "dark", StringComparison.OrdinalIgnoreCase)
+        ? "dark"
+        : "light";
     var accent = !string.IsNullOrWhiteSpace(currentUser?.AccentColor)
         ? currentUser.AccentColor
         : "#3B82F6";
