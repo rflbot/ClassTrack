@@ -48,6 +48,21 @@
 
 ---
 
+## Project Team
+BSCS 2-2 — Polytechnic University of the Philippines (PUP) Manila
+
+COMP 019 — Applications Development and Emerging Technologies
+
+Rafael A. Basanta
+
+Leahlynne P. Cabrillas
+
+Dominic B. Catequista
+
+David T. Justiniano
+
+---
+
 ## Solution Structure
 
 ```text
