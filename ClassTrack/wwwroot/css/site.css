@@ -1,31 +1,82 @@
-html {
-  font-size: 14px;
+:root {
+    --ct-accent: #4F46E5;
 }
 
-@media (min-width: 768px) {
-  html {
-    font-size: 16px;
-  }
+[data-bs-theme="dark"] {
+    --ct-bg: #09090B;
+    --ct-surface: #111115;
+    --ct-border: #24242C;
 }
 
-.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+[data-bs-theme="light"] {
+    --ct-bg: #F8FAFC;
+    --ct-surface: #FFFFFF;
+    --ct-border: #E2E8F0;
 }
 
-html {
-  position: relative;
-  min-height: 100%;
+.ct-body {
+    background-color: var(--ct-bg);
 }
 
-body {
-  margin-bottom: 60px;
+.ct-navbar {
+    background-color: var(--ct-surface);
+    border-color: var(--ct-border) !important;
 }
 
-.form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
-  color: var(--bs-secondary-color);
-  text-align: end;
+.ct-brand-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background-color: var(--ct-accent);
+    box-shadow: 0 0 12px var(--ct-accent);
+    display: inline-block;
 }
 
-.form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
-  text-align: start;
+.ct-card {
+    background-color: var(--ct-surface);
+    border: 1px solid var(--ct-border);
+    border-radius: 12px;
+}
+
+.ct-input {
+    border-color: var(--ct-border);
+}
+
+    .ct-input:focus {
+        border-color: var(--ct-accent);
+        box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--ct-accent) 25%, transparent);
+    }
+
+.ct-btn-primary {
+    background-color: var(--ct-accent);
+    border-color: var(--ct-accent);
+    color: #FFFFFF;
+}
+
+    .ct-btn-primary:hover,
+    .ct-btn-primary:focus {
+        background-color: var(--ct-accent);
+        border-color: var(--ct-accent);
+        color: #FFFFFF;
+        filter: brightness(1.1);
+    }
+
+.ct-link {
+    color: var(--ct-accent);
+}
+
+.ct-swatch-btn {
+    background-color: var(--ct-surface);
+    border: 1px solid var(--ct-border);
+    color: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ct-swatch-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
 }
