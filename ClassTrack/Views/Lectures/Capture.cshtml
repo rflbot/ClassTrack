@@ -71,9 +71,42 @@
                 </div>
 
                 <div class="mb-4">
-                    <label for="liveTranscript" class="form-label small fw-semibold">Live Speech Transcript</label>
-                    <textarea id="liveTranscript" rows="4" class="form-control ct-input small"
-                              placeholder="Auto-transcribed speech appears here (you can also type or edit manually)..."></textarea>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <label for="liveTranscript" class="form-label small fw-semibold mb-0">
+                            Speech Transcript (Timestamped)
+                        </label>
+                        <div class="d-flex gap-1">
+                            <label class="btn btn-sm ct-btn-ghost mb-0">
+                                Import .srt/.txt
+                                <input type="file" id="lectureSubtitleImport" accept=".txt,.srt,.vtt" hidden />
+                            </label>
+                            <button type="button" id="btnLectureInsertTs" class="btn btn-sm ct-btn-ghost" title="Insert current timer stamp">
+                                + Time
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <select id="lectureTranscriptLang" class="form-select form-select-sm ct-input" style="width: auto; flex: 1 1 140px;" title="Spoken language">
+                            <option value="en" selected>English</option>
+                            <option value="tl">Tagalog / Filipino</option>
+                            <option value="auto">Multilingual (Taglish)</option>
+                        </select>
+                        <select id="lectureTranscriptModel" class="form-select form-select-sm ct-input" style="width: auto; flex: 1 1 125px;" title="Transcription accuracy">
+                            <option value="base" selected>Base (Balanced)</option>
+                            <option value="small">Small (Accurate)</option>
+                            <option value="tiny">Tiny (Fast)</option>
+                        </select>
+                        <button type="button" id="btnLectureAutoTranscribe" class="btn btn-sm btn-outline-primary text-nowrap">
+                            Auto-Transcribe
+                        </button>
+                    </div>
+
+                    <textarea id="liveTranscript" rows="5" class="form-control ct-input small"
+                              placeholder="[00:00] Live speech or auto-transcribed audio appears here (editable & searchable)..."></textarea>
+                    <div id="lectureTranscriptStatus" class="form-text mt-1">
+                        Choose English, Tagalog / Filipino, or Multilingual (Taglish) before recording or clicking Auto-Transcribe.
+                    </div>
                 </div>
 
                 <div id="saveError" class="alert alert-danger py-2 small d-none"></div>
@@ -135,5 +168,6 @@
 </form>
 
 @section Scripts {
+    <script src="~/js/video-transcript.js" asp-append-version="true"></script>
     <script src="~/js/lecture-capture.js" asp-append-version="true"></script>
 }

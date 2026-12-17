@@ -1,0 +1,73 @@
+﻿@* Reusable Searchable + Timestamped + Multilingual Transcript Panel for Videos & Lectures *@
+@{
+    var recordId = ViewData["TranscriptRecordId"]?.ToString() ?? "0";
+    var mediaSrc = ViewData["TranscriptMediaSrc"]?.ToString() ?? "";
+    var mediaSelector = ViewData["TranscriptMediaSelector"]?.ToString() ?? "video, audio";
+    var updateUrl = ViewData["TranscriptUpdateUrl"]?.ToString() ?? "";
+    var initialText = ViewData["TranscriptText"]?.ToString() ?? "";
+}
+
+<div class="card ct-transcript-panel"
+     data-record-id="@recordId"
+     data-media-src="@mediaSrc"
+     data-media-selector="@mediaSelector"
+     data-update-url="@updateUrl">
+    <div class="card-header d-flex flex-column gap-2">
+        <div class="d-flex justify-content-between align-items-center gap-2">
+            <span>Transcript</span>
+            <div class="d-flex gap-1">
+                <label class="btn btn-sm ct-btn-ghost mb-0">
+                    Import
+                    <input type="file" class="ct-input-sub-import" accept=".txt,.srt,.vtt" hidden />
+                </label>
+                <button type="button" class="btn btn-sm ct-btn-edit-transcript ct-btn-ghost">Edit</button>
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <select class="form-select form-select-sm ct-lang-select" style="width: auto; flex: 1 1 140px;" title="Spoken language">
+                <option value="en" selected>English</option>
+                <option value="tl">Tagalog / Filipino</option>
+                <option value="auto">Multilingual (Taglish)</option>
+            </select>
+            <select class="form-select form-select-sm ct-model-select" style="width: auto; flex: 1 1 125px;" title="Transcription accuracy">
+                <option value="base" selected>Base (Balanced)</option>
+                <option value="small">Small (Accurate)</option>
+                <option value="tiny">Tiny (Fast)</option>
+            </select>
+            <button type="button" class="btn btn-sm btn-outline-primary ct-btn-auto-transcribe text-nowrap">
+                Auto-Transcribe
+            </button>
+        </div>
+    </div>
+
+    <div class="card-body">
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <input type="search" class="form-control form-control-sm ct-transcript-search"
+                   placeholder="Search inside transcript..." />
+            <span class="small text-muted text-nowrap ct-match-count"></span>
+            <button type="button" class="btn btn-sm ct-btn-ghost ct-match-prev" title="Previous match">↑</button>
+            <button type="button" class="btn btn-sm ct-btn-ghost ct-match-next" title="Next match">↓</button>
+        </div>
+
+        <div class="ct-transcript-display" style="max-height: 360px; overflow-y: auto; line-height: 1.75;"></div>
+
+        <div class="ct-transcript-editor-wrap d-none mt-2">
+            <textarea class="form-control ct-transcript-editor" rows="9"
+                      placeholder="[00:00] Paste or type timestamped notes here...">@initialText</textarea>
+            <div class="d-flex justify-content-between align-items-center mt-2">
+                <span class="small text-muted ct-save-status"></span>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm ct-btn-ghost ct-btn-insert-ts" title="Insert current player timestamp">
+                        + Timestamp
+                    </button>
+                    <button type="button" class="btn btn-sm ct-btn-ghost ct-btn-cancel-transcript">Cancel</button>
+                    <button type="button" class="btn btn-sm ct-btn-accent ct-btn-save-transcript">Save</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-text mt-2 ct-auto-status"></div>
+    </div>
+    <form class="ct-token-form d-none">@Html.AntiForgeryToken()</form>
+</div>

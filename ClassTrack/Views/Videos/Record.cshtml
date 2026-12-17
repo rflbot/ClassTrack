@@ -1,97 +1,133 @@
-﻿@{
-    ViewData["Title"] = "Record Video Clip";
-    var courses = ViewBag.Courses as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+﻿@using ClassTrack.Models
+@{
+    ViewData["Title"] = "Record / Upload Video";
+    var courses = ViewBag.Courses as List<Course> ?? new List<Course>();
 }
 
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
-        <h2 class="fw-bold mb-1">Record Video Clip</h2>
-        <p class="text-secondary mb-0">Capture a live video demonstration or upload a clip directly into your Video Vault.</p>
+        <h2 class="mb-1">Video Studio</h2>
+        <p class="text-muted mb-0">Record live with timestamped transcription, or upload an MP4/WebM file (up to 2 GB).</p>
     </div>
-    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Back to Video Vault</a>
+    <a class="btn ct-btn-ghost" asp-action="Index">Back to Video Vault</a>
 </div>
 
-<form id="videoForm" class="row g-4">
+<form id="videoStudioForm" asp-action="Record" method="post" enctype="multipart/form-data">
     @Html.AntiForgeryToken()
+    <input type="hidden" id="videoDurationSeconds" name="durationSeconds" value="0" />
 
-    <!-- Left: Metadata & Upload Fallback -->
-    <div class="col-lg-5">
-        <div class="card ct-card shadow-sm h-100">
-            <div class="card-body p-4">
-                <h6 class="text-uppercase text-secondary fw-semibold small mb-3">1. Clip Details</h6>
-
-                <div class="mb-3">
-                    <label for="videoTitle" class="form-label small fw-semibold">Video Title *</label>
-                    <input type="text" id="videoTitle" class="form-control ct-input"
-                           placeholder="e.g., Logic Gate Breadboard Demo" required />
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>Live Camera Recorder</span>
+                    <span id="recordTimer" class="badge bg-dark font-monospace">00:00</span>
                 </div>
+                <div class="card-body">
+                    <div class="mb-3 position-relative rounded overflow-hidden" style="background: var(--ct-surface-2); min-height: 240px;">
+                        <video id="cameraPreview" autoplay muted playsinline class="w-100 d-none"></video>
+                        <video id="recordedPreview" controls playsinline preload="metadata" class="w-100 d-none"></video>
+                    </div>
 
-                <div class="mb-3">
-                    <label for="videoCourse" class="form-label small fw-semibold">Course</label>
-                    <select id="videoCourse" class="form-select ct-input">
-                        <option value="">-- Unassigned --</option>
-                        @foreach (var c in courses)
-                        {
-                            <option value="@c.Value">@c.Text</option>
-                        }
-                    </select>
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        <button type="button" id="btnStartCamera" class="btn ct-btn-ghost">Open Camera</button>
+                        <button type="button" id="btnSwitchCamera" class="btn ct-btn-ghost">Flip Camera</button>
+                        <button type="button" id="btnStartRecord" class="btn ct-btn-accent" disabled>Start Recording</button>
+                        <button type="button" id="btnStopRecord" class="btn btn-danger" disabled>Stop</button>
+                    </div>
+
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" id="chkAutoLiveTranscript" checked />
+                        <label class="form-check-label small" for="chkAutoLiveTranscript">
+                            Automatically run timestamped live transcription while recording (Chrome / Edge / Brave)
+                        </label>
+                    </div>
+
+                    <hr class="my-3" />
+
+                    <label for="videoFileUpload" class="form-label">Or Upload a Video File (MP4, WebM, MOV — up to 2 GB)</label>
+                    <input type="file" id="videoFileUpload" name="videoFile" accept="video/*" class="form-control" />
+                    <div id="recorderStatus" class="form-text mt-2">Open your camera to record, or pick an existing video file.</div>
                 </div>
+            </div>
 
-                <div class="mb-4">
-                    <label for="videoNotes" class="form-label small fw-semibold">Notes</label>
-                    <textarea id="videoNotes" rows="4" class="form-control ct-input"
-                              placeholder="Key steps shown in this video..."></textarea>
+            <div class="card">
+                <div class="card-header d-flex flex-column gap-2">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <span>Video Transcript (Timestamped &amp; Searchable)</span>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" id="btnToggleLiveTranscript" class="btn btn-sm ct-btn-ghost">
+                                Start Live Transcript
+                            </button>
+                            <label class="btn btn-sm ct-btn-ghost mb-0">
+                                Import .txt / .srt
+                                <input type="file" id="subtitleImportInput" accept=".txt,.srt,.vtt" hidden />
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <select id="videoTranscriptLang" class="form-select form-select-sm" style="width: auto; flex: 1 1 155px;" title="Spoken language">
+                            <option value="en" selected>English</option>
+                            <option value="tl">Tagalog / Filipino</option>
+                            <option value="auto">Multilingual (Taglish)</option>
+                        </select>
+                        <select id="videoTranscriptModel" class="form-select form-select-sm" style="width: auto; flex: 1 1 140px;" title="Transcription accuracy">
+                            <option value="base" selected>Base (Balanced)</option>
+                            <option value="small">Small (Accurate)</option>
+                            <option value="tiny">Tiny (Fast)</option>
+                        </select>
+                        <button type="button" id="btnAutoTranscribeFile" class="btn btn-sm btn-outline-primary text-nowrap">
+                            Auto-Transcribe File
+                        </button>
+                    </div>
                 </div>
-
-                <hr class="my-4 border-secondary-subtle" />
-
-                <div class="mb-4">
-                    <label for="videoUploadFallback" class="form-label small text-secondary">
-                        Or upload an existing video file (MP4 / WebM):
-                    </label>
-                    <input type="file" id="videoUploadFallback" accept="video/*" class="form-control form-control-sm ct-input" />
+                <div class="card-body">
+                    <textarea id="videoTranscript" name="transcriptText" class="form-control" rows="6"
+                              placeholder="[00:00] Live speech streams here with timestamps—or click Auto-Transcribe File / Import .srt for uploaded videos..."></textarea>
+                    <div id="transcriptStatus" class="form-text mt-2">
+                        Pick Tagalog / Filipino or Multilingual (Taglish) for Filipino or mixed-language videos. Files under 50 MB transcribe directly here.
+                    </div>
                 </div>
-
-                <div id="videoSaveError" class="alert alert-danger py-2 small d-none"></div>
-
-                <button type="submit" id="btnSaveVideo" class="btn ct-btn-primary w-100 py-2 fw-semibold">
-                    Save to Video Vault
-                </button>
             </div>
         </div>
-    </div>
 
-    <!-- Right: Live Camera + Recorder -->
-    <div class="col-lg-7">
-        <div class="card ct-card shadow-sm h-100">
-            <div class="card-body p-4 d-flex flex-column">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h6 class="text-uppercase text-secondary fw-semibold small mb-0">2. Camera &amp; Microphone Recorder</h6>
-                    <div class="d-flex align-items-center gap-2">
-                        <span id="videoTimer" class="badge text-bg-secondary font-monospace fs-6">00:00</span>
-                        <span id="videoStatus" class="badge text-bg-secondary">Idle</span>
+        <div class="col-lg-5">
+            <div class="card">
+                <div class="card-header">Clip Details</div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label for="videoTitle" class="form-label">Title *</label>
+                        <input type="text" id="videoTitle" name="title" class="form-control" maxlength="150"
+                               placeholder="e.g., Lab 4 Breadboard Circuit Demo" required />
                     </div>
-                </div>
 
-                <div class="ratio ratio-16x9 bg-black rounded overflow-hidden mb-3 border border-secondary-subtle position-relative">
-                    <video id="liveVideoPreview" autoplay playsinline muted class="w-100 h-100 object-fit-cover d-none"></video>
-                    <video id="recordedPlayback" controls playsinline class="w-100 h-100 d-none"></video>
-                    <div id="videoPlaceholder" class="d-flex flex-column justify-content-center align-items-center text-secondary p-3 text-center">
-                        <div class="fw-semibold mb-1">Camera Ready</div>
-                        <div class="small">Click "Enable Camera" to preview and record, or upload a video file on the left.</div>
+                    <div class="mb-3">
+                        <label for="videoCourseId" class="form-label">Course (Optional)</label>
+                        <select id="videoCourseId" name="courseId" class="form-select">
+                            <option value="">— Unassigned —</option>
+                            @foreach (var c in courses)
+                            {
+                                <option value="@c.Id">@c.Code — @c.Title</option>
+                            }
+                        </select>
                     </div>
-                </div>
-                <canvas id="thumbCanvas" class="d-none"></canvas>
 
-                <div class="d-flex flex-wrap gap-2 mt-auto">
-                    <button type="button" id="btnInitVideoCam" class="btn btn-outline-secondary flex-fill">
-                        Enable Camera
-                    </button>
-                    <button type="button" id="btnStartVideo" class="btn ct-btn-primary flex-fill fw-semibold" disabled>
-                        Start Recording
-                    </button>
-                    <button type="button" id="btnStopVideo" class="btn btn-danger flex-fill fw-semibold" disabled>
-                        Stop
+                    <div class="mb-3">
+                        <label for="videoNotes" class="form-label">Study Notes</label>
+                        <textarea id="videoNotes" name="notes" class="form-control" rows="5"
+                                  placeholder="Key takeaways, formulas, or notes..."></textarea>
+                    </div>
+
+                    <div id="uploadProgressWrap" class="d-none mb-3">
+                        <div class="progress" style="height: 8px;">
+                            <div id="uploadProgressBar" class="progress-bar" role="progressbar" style="width: 0%;"></div>
+                        </div>
+                        <div id="uploadProgressText" class="small text-muted mt-1">Uploading...</div>
+                    </div>
+
+                    <button type="submit" id="btnSaveVideo" class="btn ct-btn-accent w-100">
+                        Save to Video Vault
                     </button>
                 </div>
             </div>
@@ -100,5 +136,6 @@
 </form>
 
 @section Scripts {
+    <script src="~/js/video-transcript.js" asp-append-version="true"></script>
     <script src="~/js/video-capture.js" asp-append-version="true"></script>
 }

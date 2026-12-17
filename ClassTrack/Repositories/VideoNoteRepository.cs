@@ -30,7 +30,11 @@ namespace ClassTrack.Repositories
                 query = query.Where(v =>
                     v.Title.ToLower().Contains(term) ||
                     (v.Notes != null && v.Notes.ToLower().Contains(term)) ||
-                    (v.Course != null && (v.Course.Code.ToLower().Contains(term) || v.Course.Title.ToLower().Contains(term))));
+                    (v.TranscriptText != null && v.TranscriptText.ToLower().Contains(term)) ||
+                    (v.Course != null && (
+                        v.Course.Code.ToLower().Contains(term) ||
+                        v.Course.Title.ToLower().Contains(term)
+                    )));
             }
 
             return await query
@@ -44,6 +48,11 @@ namespace ClassTrack.Repositories
             return await _context.VideoNotes
                 .Include(v => v.Course)
                 .FirstOrDefaultAsync(v => v.Id == id && v.UserId == userId);
+        }
+
+        public async Task<int> GetCountByUserAsync(string userId)
+        {
+            return await _context.VideoNotes.CountAsync(v => v.UserId == userId);
         }
 
         public async Task AddAsync(VideoNote videoNote)

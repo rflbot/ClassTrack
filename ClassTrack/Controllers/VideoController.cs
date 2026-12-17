@@ -5,7 +5,6 @@ using ClassTrack.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace ClassTrack.Controllers
 {
@@ -14,79 +13,166 @@ namespace ClassTrack.Controllers
     {
         private readonly IVideoNoteRepository _videoRepo;
         private readonly ICourseRepository _courseRepo;
-        private readonly UserManager<ApplicationUser> _userManager;
         private readonly IWebHostEnvironment _env;
+        private readonly UserManager<ApplicationUser> _userManager;
 
-        private static readonly string[] AllowedVideoExts = { ".webm", ".mp4", ".mov", ".mkv" };
+        private static readonly HashSet<string> AllowedVideoExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".mp4", ".webm", ".mov", ".mkv", ".ogg", ".m4v"
+        };
 
         public VideosController(
             IVideoNoteRepository videoRepo,
             ICourseRepository courseRepo,
-            UserManager<ApplicationUser> userManager,
-            IWebHostEnvironment env)
+            IWebHostEnvironment env,
+            UserManager<ApplicationUser> userManager)
         {
             _videoRepo = videoRepo;
             _courseRepo = courseRepo;
-            _userManager = userManager;
             _env = env;
+            _userManager = userManager;
         }
 
         private string GetCurrentUserId() =>
             User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
 
-        private async Task<List<SelectListItem>> GetCourseSelectListAsync(string userId, int? selectedId = null)
+        private void DeletePhysicalFile(string? relativePath)
         {
-            var courses = await _courseRepo.GetAllByUserAsync(userId);
-            return courses.Select(c => new SelectListItem
+            if (string.IsNullOrWhiteSpace(relativePath)) return;
+
+            var trimmed = relativePath.TrimStart('~', '/').Replace('/', Path.DirectorySeparatorChar);
+            var fullPath = Path.Combine(_env.WebRootPath, trimmed);
+            if (System.IO.File.Exists(fullPath))
             {
-                Value = c.Id.ToString(),
-                Text = $"{c.Code} — {c.Title}",
-                Selected = selectedId.HasValue && c.Id == selectedId.Value
-            }).ToList();
+                try { System.IO.File.Delete(fullPath); } catch { }
+            }
         }
 
-        // READ: Video Vault Gallery
-        [HttpGet]
-        public async Task<IActionResult> Index(string? search, int? courseId)
+        // GET: /Videos
+        public async Task<IActionResult> Index(string? search = null, int? courseId = null)
         {
             var userId = GetCurrentUserId();
             var videos = await _videoRepo.GetAllByUserAsync(userId, search, courseId);
+            var courses = await _courseRepo.GetAllByUserAsync(userId);
 
-            ViewData["Search"] = search;
-            ViewData["CourseId"] = courseId;
-            ViewBag.Courses = await GetCourseSelectListAsync(userId, courseId);
+            ViewBag.Courses = courses;
+            ViewBag.Search = search;
+            ViewBag.SelectedCourseId = courseId;
 
             return View(videos);
         }
 
-        // CREATE (GET): Video Recording & Upload Studio
-        [HttpGet]
+        // GET: /Videos/Record
         public async Task<IActionResult> Record()
         {
-            ViewBag.Courses = await GetCourseSelectListAsync(GetCurrentUserId());
+            var userId = GetCurrentUserId();
+            ViewBag.Courses = await _courseRepo.GetAllByUserAsync(userId);
             return View();
         }
 
-        // CREATE (POST): Save Recorded/Uploaded Video + Optional Thumbnail
+        // POST: /Videos/UploadChunk — Accepts 4 MB chunks so large videos bypass Dev Tunnels nginx 413 limits
         [HttpPost]
         [ValidateAntiForgeryToken]
-        [RequestSizeLimit(2_147_483_648L)]
-        [RequestFormLimits(MultipartBodyLengthLimit = 2_147_483_648L)]
-        public async Task<IActionResult> SaveRecording(
-            [FromForm] string title,
-            [FromForm] int? courseId,
-            [FromForm] int durationSeconds,
-            [FromForm] string? notes,
-            [FromForm] IFormFile? videoFile,
-            [FromForm] IFormFile? thumbnailFile)
+        public async Task<IActionResult> UploadChunk(
+            [FromForm] string uploadId,
+            [FromForm] int chunkIndex,
+            [FromForm] IFormFile? chunk)
         {
-            if (string.IsNullOrWhiteSpace(title))
-                return BadRequest(new { error = "Video title is required." });
+            if (!Guid.TryParse(uploadId, out var safeGuid) || chunk == null || chunk.Length == 0)
+            {
+                return BadRequest(new { error = "Invalid upload chunk." });
+            }
 
-            if (videoFile == null || videoFile.Length == 0)
-                return BadRequest(new { error = "Please record a video or upload a video file first." });
+            var uploadsFolder = Path.Combine(_env.WebRootPath, "uploads", "videos");
+            Directory.CreateDirectory(uploadsFolder);
 
+            var partPath = Path.Combine(uploadsFolder, $"_tmp_{safeGuid:N}.part");
+            var mode = chunkIndex == 0 ? FileMode.Create : FileMode.Append;
+
+            await using (var stream = new FileStream(partPath, mode, FileAccess.Write, FileShare.None))
+            {
+                await chunk.CopyToAsync(stream);
+            }
+
+            return Json(new { success = true, chunkIndex });
+        }
+
+        // POST: /Videos/Record
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(2_147_483_648)]
+        [RequestFormLimits(MultipartBodyLengthLimit = 2_147_483_648)]
+        public async Task<IActionResult> Record(
+            string title,
+            int? courseId,
+            string? notes,
+            string? transcriptText,
+            int durationSeconds,
+            IFormFile? videoFile,
+            IFormFile? thumbnailFile,
+            string? chunkUploadId = null,
+            string? originalFileName = null)
+        {
             var userId = GetCurrentUserId();
+            var isAjax = string.Equals(Request.Headers.XRequestedWith, "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
+
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                if (isAjax) return BadRequest(new { error = "Please enter a video title." });
+                TempData["Error"] = "Please enter a video title.";
+                ViewBag.Courses = await _courseRepo.GetAllByUserAsync(userId);
+                return View();
+            }
+
+            var uploadsFolder = Path.Combine(_env.WebRootPath, "uploads", "videos");
+            Directory.CreateDirectory(uploadsFolder);
+
+            var fileGuid = Guid.NewGuid().ToString("N");
+            string videoFileName;
+
+            if (!string.IsNullOrWhiteSpace(chunkUploadId) && Guid.TryParse(chunkUploadId, out var safeGuid))
+            {
+                var partPath = Path.Combine(uploadsFolder, $"_tmp_{safeGuid:N}.part");
+                if (!System.IO.File.Exists(partPath))
+                {
+                    if (isAjax) return BadRequest(new { error = "Uploaded video chunks were not found. Please retry." });
+                    TempData["Error"] = "Uploaded video chunks were not found. Please retry.";
+                    ViewBag.Courses = await _courseRepo.GetAllByUserAsync(userId);
+                    return View();
+                }
+
+                var ext = Path.GetExtension(originalFileName ?? "");
+                if (string.IsNullOrWhiteSpace(ext) || !AllowedVideoExtensions.Contains(ext))
+                {
+                    ext = ".mp4";
+                }
+
+                videoFileName = $"{fileGuid}{ext}";
+                var videoFullPath = Path.Combine(uploadsFolder, videoFileName);
+                System.IO.File.Move(partPath, videoFullPath, overwrite: true);
+            }
+            else if (videoFile != null && videoFile.Length > 0)
+            {
+                var ext = Path.GetExtension(videoFile.FileName);
+                if (string.IsNullOrWhiteSpace(ext) || !AllowedVideoExtensions.Contains(ext))
+                {
+                    ext = videoFile.ContentType.Contains("mp4", StringComparison.OrdinalIgnoreCase) ? ".mp4" : ".webm";
+                }
+
+                videoFileName = $"{fileGuid}{ext}";
+                var videoFullPath = Path.Combine(uploadsFolder, videoFileName);
+                await using (var stream = new FileStream(videoFullPath, FileMode.Create))
+                {
+                    await videoFile.CopyToAsync(stream);
+                }
+            }
+            else
+            {
+                if (isAjax) return BadRequest(new { error = "Please record or select a video file first." });
+                TempData["Error"] = "Please record or select a video file first.";
+                ViewBag.Courses = await _courseRepo.GetAllByUserAsync(userId);
+                return View();
+            }
 
             if (courseId.HasValue)
             {
@@ -94,179 +180,194 @@ namespace ClassTrack.Controllers
                 if (ownedCourse == null) courseId = null;
             }
 
-            var folderId = Guid.NewGuid().ToString("N");
-            var relativeBase = $"/uploads/{userId}/videos/{folderId}";
-            var physicalBase = Path.Combine(_env.WebRootPath, "uploads", userId, "videos", folderId);
-            Directory.CreateDirectory(physicalBase);
-
-            var ext = Path.GetExtension(videoFile.FileName).ToLowerInvariant();
-            if (!AllowedVideoExts.Contains(ext)) ext = ".webm";
-
-            var videoFileName = $"clip{ext}";
-            using (var stream = new FileStream(Path.Combine(physicalBase, videoFileName), FileMode.Create))
-            {
-                await videoFile.CopyToAsync(stream);
-            }
-
-            string? savedThumbPath = null;
+            string? thumbnailRelativePath = null;
             if (thumbnailFile != null && thumbnailFile.Length > 0)
             {
-                var thumbName = "thumb.jpg";
-                using (var stream = new FileStream(Path.Combine(physicalBase, thumbName), FileMode.Create))
+                var thumbFileName = $"{fileGuid}_thumb.jpg";
+                var thumbFullPath = Path.Combine(uploadsFolder, thumbFileName);
+                await using (var thumbStream = new FileStream(thumbFullPath, FileMode.Create))
                 {
-                    await thumbnailFile.CopyToAsync(stream);
+                    await thumbnailFile.CopyToAsync(thumbStream);
                 }
-                savedThumbPath = $"{relativeBase}/{thumbName}";
+                thumbnailRelativePath = $"/uploads/videos/{thumbFileName}";
             }
 
             var videoNote = new VideoNote
             {
-                Title = title.Trim(),
-                CourseId = courseId,
-                DurationSeconds = Math.Max(0, durationSeconds),
-                Notes = notes?.Trim(),
-                VideoPath = $"{relativeBase}/{videoFileName}",
-                ThumbnailPath = savedThumbPath,
                 UserId = userId,
-                CreatedAt = DateTime.UtcNow
+                CourseId = courseId,
+                Title = title.Trim(),
+                Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
+                TranscriptText = string.IsNullOrWhiteSpace(transcriptText) ? null : transcriptText.Trim(),
+                DurationSeconds = Math.Max(0, durationSeconds),
+                VideoPath = $"/uploads/videos/{videoFileName}",
+                ThumbnailPath = thumbnailRelativePath,
+                CreatedAt = DateTime.Now
             };
 
             await _videoRepo.AddAsync(videoNote);
-            TempData["Success"] = $"Video clip '{videoNote.Title}' saved to your Video Vault.";
+            TempData["Success"] = "Video clip saved to Video Vault.";
 
-            return Ok(new
+            var watchUrl = Url.Action(nameof(Watch), new { id = videoNote.Id }) ?? "/Videos";
+            if (isAjax)
             {
-                id = videoNote.Id,
-                redirectUrl = Url.Action(nameof(Watch), new { id = videoNote.Id })
-            });
+                return Json(new { success = true, redirectUrl = watchUrl });
+            }
+
+            return RedirectToAction(nameof(Watch), new { id = videoNote.Id });
         }
 
-        // READ (Details): Video Player
-        [HttpGet]
+        // GET: /Videos/Watch/5
         public async Task<IActionResult> Watch(int id)
         {
-            var video = await _videoRepo.GetByIdAsync(id, GetCurrentUserId());
-            if (video == null)
-                return NotFound();
+            var userId = GetCurrentUserId();
+            var video = await _videoRepo.GetByIdAsync(id, userId);
+            if (video == null) return NotFound();
 
             var user = await _userManager.GetUserAsync(User);
-            ViewData["DefaultPlaybackSpeed"] = user?.DefaultPlaybackSpeed ?? 1.0;
+            ViewBag.DefaultPlaybackSpeed = user?.DefaultPlaybackSpeed ?? 1.0;
 
             return View(video);
         }
 
-        // UPDATE: Toggle Pin
+        // GET: /Videos/Stream/5
+        [HttpGet]
+        public async Task<IActionResult> Stream(int id)
+        {
+            var userId = GetCurrentUserId();
+            var video = await _videoRepo.GetByIdAsync(id, userId);
+            if (video == null || string.IsNullOrWhiteSpace(video.VideoPath)) return NotFound();
+
+            var trimmed = video.VideoPath.TrimStart('~', '/').Replace('/', Path.DirectorySeparatorChar);
+            var fullPath = Path.Combine(_env.WebRootPath, trimmed);
+            if (!System.IO.File.Exists(fullPath)) return NotFound();
+
+            var ext = Path.GetExtension(fullPath).ToLowerInvariant();
+            var contentType = ext switch
+            {
+                ".mp4" or ".m4v" => "video/mp4",
+                ".webm" => "video/webm",
+                ".mov" => "video/quicktime",
+                ".ogg" => "video/ogg",
+                ".mkv" => "video/x-matroska",
+                _ => "application/octet-stream"
+            };
+
+            Response.Headers.CacheControl = "private, max-age=86400";
+            return PhysicalFile(fullPath, contentType, enableRangeProcessing: true);
+        }
+
+        // POST: /Videos/UpdateTranscript
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateTranscript(int id, string? transcriptText)
+        {
+            var userId = GetCurrentUserId();
+            var video = await _videoRepo.GetByIdAsync(id, userId);
+            if (video == null) return NotFound();
+
+            video.TranscriptText = string.IsNullOrWhiteSpace(transcriptText) ? null : transcriptText.Trim();
+            await _videoRepo.UpdateAsync(video);
+
+            return Json(new { success = true });
+        }
+
+        // POST: /Videos/TogglePin/5
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> TogglePin(int id)
         {
-            var video = await _videoRepo.GetByIdAsync(id, GetCurrentUserId());
-            if (video == null)
-                return NotFound();
+            var userId = GetCurrentUserId();
+            var video = await _videoRepo.GetByIdAsync(id, userId);
+            if (video == null) return NotFound();
 
             video.IsPinned = !video.IsPinned;
             await _videoRepo.UpdateAsync(video);
 
-            TempData["Success"] = video.IsPinned ? "Video pinned to top." : "Video unpinned.";
             return RedirectToAction(nameof(Index));
         }
 
-        // UPDATE (GET)
-        [HttpGet]
+        // GET: /Videos/Edit/5
         public async Task<IActionResult> Edit(int id)
         {
             var userId = GetCurrentUserId();
             var video = await _videoRepo.GetByIdAsync(id, userId);
-            if (video == null)
-                return NotFound();
+            if (video == null) return NotFound();
 
-            var model = new VideoNoteEditViewModel
+            ViewBag.Courses = await _courseRepo.GetAllByUserAsync(userId);
+
+            var vm = new VideoNoteEditViewModel
             {
                 Id = video.Id,
                 Title = video.Title,
                 CourseId = video.CourseId,
                 Notes = video.Notes,
-                IsPinned = video.IsPinned,
-                Courses = await GetCourseSelectListAsync(userId, video.CourseId)
+                TranscriptText = video.TranscriptText,
+                IsPinned = video.IsPinned
             };
 
-            return View(model);
+            return View(vm);
         }
 
-        // UPDATE (POST)
+        // POST: /Videos/Edit/5
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(int id, VideoNoteEditViewModel model)
         {
-            if (id != model.Id)
-                return BadRequest();
+            if (id != model.Id) return NotFound();
 
             var userId = GetCurrentUserId();
+            var video = await _videoRepo.GetByIdAsync(id, userId);
+            if (video == null) return NotFound();
+
             if (!ModelState.IsValid)
             {
-                model.Courses = await GetCourseSelectListAsync(userId, model.CourseId);
+                ViewBag.Courses = await _courseRepo.GetAllByUserAsync(userId);
                 return View(model);
             }
 
-            var video = await _videoRepo.GetByIdAsync(id, userId);
-            if (video == null)
-                return NotFound();
+            if (model.CourseId.HasValue)
+            {
+                var ownedCourse = await _courseRepo.GetByIdAsync(model.CourseId.Value, userId);
+                if (ownedCourse == null) model.CourseId = null;
+            }
 
             video.Title = model.Title.Trim();
             video.CourseId = model.CourseId;
-            video.Notes = model.Notes?.Trim();
+            video.Notes = string.IsNullOrWhiteSpace(model.Notes) ? null : model.Notes.Trim();
+            video.TranscriptText = string.IsNullOrWhiteSpace(model.TranscriptText) ? null : model.TranscriptText.Trim();
             video.IsPinned = model.IsPinned;
 
             await _videoRepo.UpdateAsync(video);
-            TempData["Success"] = $"Video '{video.Title}' updated.";
-            return RedirectToAction(nameof(Watch), new { id = video.Id }); // PRG
+            TempData["Success"] = "Video details updated.";
+            return RedirectToAction(nameof(Watch), new { id = video.Id });
         }
 
-        // DELETE (GET Confirmation)
-        [HttpGet]
+        // GET: /Videos/Delete/5
         public async Task<IActionResult> Delete(int id)
         {
-            var video = await _videoRepo.GetByIdAsync(id, GetCurrentUserId());
-            if (video == null)
-                return NotFound();
+            var userId = GetCurrentUserId();
+            var video = await _videoRepo.GetByIdAsync(id, userId);
+            if (video == null) return NotFound();
 
             return View(video);
         }
 
-        // DELETE (POST Confirmed)
+        // POST: /Videos/Delete/5
         [HttpPost, ActionName("Delete")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
-            var video = await _videoRepo.GetByIdAsync(id, GetCurrentUserId());
-            if (video == null)
-                return NotFound();
+            var userId = GetCurrentUserId();
+            var video = await _videoRepo.GetByIdAsync(id, userId);
+            if (video == null) return NotFound();
 
-            var title = video.Title;
             DeletePhysicalFile(video.VideoPath);
-            if (!string.IsNullOrEmpty(video.ThumbnailPath))
-                DeletePhysicalFile(video.ThumbnailPath);
+            DeletePhysicalFile(video.ThumbnailPath);
 
             await _videoRepo.DeleteAsync(video);
-            TempData["Success"] = $"Video '{title}' deleted.";
-            return RedirectToAction(nameof(Index)); // PRG
-        }
-
-        private void DeletePhysicalFile(string relativeWebPath)
-        {
-            try
-            {
-                var trimmed = relativeWebPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
-                var fullPath = Path.Combine(_env.WebRootPath, trimmed);
-                if (System.IO.File.Exists(fullPath))
-                {
-                    System.IO.File.Delete(fullPath);
-                }
-            }
-            catch
-            {
-                // Ignore IO lock errors so database cleanup completes cleanly
-            }
+            TempData["Success"] = "Video clip deleted.";
+            return RedirectToAction(nameof(Index));
         }
     }
 }

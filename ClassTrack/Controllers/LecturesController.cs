@@ -69,9 +69,39 @@ namespace ClassTrack.Controllers
             return View();
         }
 
+        // POST: /Lectures/UploadAudioChunk — 4 MB chunked upload to bypass Dev Tunnels 413 limits
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UploadAudioChunk(
+            [FromForm] string uploadId,
+            [FromForm] int chunkIndex,
+            [FromForm] IFormFile? chunk)
+        {
+            if (!Guid.TryParse(uploadId, out var safeGuid) || chunk == null || chunk.Length == 0)
+            {
+                return BadRequest(new { error = "Invalid audio chunk." });
+            }
+
+            var userId = GetCurrentUserId();
+            var tempDir = Path.Combine(_env.WebRootPath, "uploads", userId, "lectures", "_chunks");
+            Directory.CreateDirectory(tempDir);
+
+            var partPath = Path.Combine(tempDir, $"{safeGuid:N}.part");
+            var mode = chunkIndex == 0 ? FileMode.Create : FileMode.Append;
+
+            await using (var stream = new FileStream(partPath, mode, FileAccess.Write, FileShare.None))
+            {
+                await chunk.CopyToAsync(stream);
+            }
+
+            return Json(new { success = true, chunkIndex });
+        }
+
         // CREATE (POST): Save Recorded/Uploaded Lecture + Timestamped Board Snapshots
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [RequestSizeLimit(524_288_000)]
+        [RequestFormLimits(MultipartBodyLengthLimit = 524_288_000)]
         public async Task<IActionResult> SaveCapture(
             [FromForm] string title,
             [FromForm] int? courseId,
@@ -81,14 +111,15 @@ namespace ClassTrack.Controllers
             [FromForm] IFormFile? audioFile,
             [FromForm] List<IFormFile>? snapshotImages,
             [FromForm] List<int>? snapshotTimestamps,
-            [FromForm] List<string>? snapshotCaptions)
+            [FromForm] List<string>? snapshotCaptions,
+            [FromForm] string? audioChunkUploadId = null,
+            [FromForm] string? audioOriginalFileName = null)
         {
             if (string.IsNullOrWhiteSpace(title))
                 return BadRequest(new { error = "Lecture title is required." });
 
             var userId = GetCurrentUserId();
 
-            // Verify course ownership if selected
             if (courseId.HasValue)
             {
                 var ownedCourse = await _courseRepo.GetByIdAsync(courseId.Value, userId);
@@ -101,7 +132,21 @@ namespace ClassTrack.Controllers
             Directory.CreateDirectory(physicalBase);
 
             string? savedAudioPath = null;
-            if (audioFile != null && audioFile.Length > 0)
+            if (!string.IsNullOrWhiteSpace(audioChunkUploadId) && Guid.TryParse(audioChunkUploadId, out var safeGuid))
+            {
+                var partPath = Path.Combine(_env.WebRootPath, "uploads", userId, "lectures", "_chunks", $"{safeGuid:N}.part");
+                if (System.IO.File.Exists(partPath))
+                {
+                    var ext = Path.GetExtension(audioOriginalFileName ?? "").ToLowerInvariant();
+                    if (!AllowedAudioExts.Contains(ext)) ext = ".mp3";
+
+                    var audioFileName = $"audio{ext}";
+                    var fullAudioPath = Path.Combine(physicalBase, audioFileName);
+                    System.IO.File.Move(partPath, fullAudioPath, overwrite: true);
+                    savedAudioPath = $"{relativeBase}/{audioFileName}";
+                }
+            }
+            else if (audioFile != null && audioFile.Length > 0)
             {
                 var ext = Path.GetExtension(audioFile.FileName).ToLowerInvariant();
                 if (!AllowedAudioExts.Contains(ext)) ext = ".webm";
@@ -184,6 +229,51 @@ namespace ClassTrack.Controllers
             ViewData["AutoRunOcr"] = user?.AutoRunOcr ?? false;
 
             return View(lecture);
+        }
+
+        // STREAM: Fast HTTP 206 Range Audio Streaming
+        [HttpGet]
+        public async Task<IActionResult> StreamAudio(int id)
+        {
+            var userId = GetCurrentUserId();
+            var lecture = await _lectureRepo.GetByIdAsync(id, userId, includeSnapshots: false);
+            if (lecture == null || string.IsNullOrWhiteSpace(lecture.AudioPath))
+                return NotFound();
+
+            var trimmed = lecture.AudioPath.TrimStart('~', '/').Replace('/', Path.DirectorySeparatorChar);
+            var fullPath = Path.Combine(_env.WebRootPath, trimmed);
+            if (!System.IO.File.Exists(fullPath))
+                return NotFound();
+
+            var ext = Path.GetExtension(fullPath).ToLowerInvariant();
+            var contentType = ext switch
+            {
+                ".mp3" => "audio/mpeg",
+                ".wav" => "audio/wav",
+                ".m4a" => "audio/mp4",
+                ".ogg" => "audio/ogg",
+                ".webm" => "audio/webm",
+                _ => "application/octet-stream"
+            };
+
+            Response.Headers.CacheControl = "private, max-age=86400";
+            return PhysicalFile(fullPath, contentType, enableRangeProcessing: true);
+        }
+
+        // UPDATE: Save Transcript inline from Lecture Player
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateTranscript([FromForm] int id, [FromForm] string? transcriptText)
+        {
+            var userId = GetCurrentUserId();
+            var lecture = await _lectureRepo.GetByIdAsync(id, userId, includeSnapshots: false);
+            if (lecture == null)
+                return NotFound(new { error = "Lecture not found." });
+
+            lecture.TranscriptText = string.IsNullOrWhiteSpace(transcriptText) ? null : transcriptText.Trim();
+            await _lectureRepo.UpdateAsync(lecture);
+
+            return Json(new { success = true });
         }
 
         // UPDATE: Save OCR Text or Caption for a Board Snapshot
@@ -358,7 +448,6 @@ namespace ClassTrack.Controllers
 
             var title = lecture.Title;
 
-            // Remove physical media files safely
             if (!string.IsNullOrEmpty(lecture.AudioPath))
                 DeletePhysicalFile(lecture.AudioPath);
 
