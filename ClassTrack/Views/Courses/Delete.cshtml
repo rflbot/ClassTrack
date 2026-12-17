@@ -1,0 +1,33 @@
+﻿@model ClassTrack.Models.Course
+@{
+    ViewData["Title"] = "Delete Course";
+}
+
+<div class="row justify-content-center py-5">
+    <div class="col-md-7 col-lg-5">
+        <div class="card ct-card border-danger-subtle shadow-sm">
+            <div class="card-body p-4">
+                <h3 class="fw-bold text-danger mb-2">Delete Course?</h3>
+                <p class="text-secondary small mb-4">
+                    This removes the course badge from your list. Any linked lectures or video clips will remain safely stored as unassigned.
+                </p>
+
+                <div class="p-3 rounded border border-secondary-subtle mb-4">
+                    <span class="badge rounded-pill px-3 py-2 mb-2"
+                          style="background-color: @Model.ColorHex; color: #FFFFFF;">
+                        @Model.Code
+                    </span>
+                    <h5 class="fw-semibold mb-1">@Model.Title</h5>
+                    <div class="small text-secondary">
+                        @Model.Lectures.Count Lecture(s) &middot; @Model.VideoNotes.Count Video(s)
+                    </div>
+                </div>
+
+                <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="d-flex justify-content-end gap-2">
+                    <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+                    <button type="submit" class="btn btn-danger px-4 fw-semibold">Confirm Delete</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
