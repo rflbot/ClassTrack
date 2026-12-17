@@ -1,0 +1,124 @@
+﻿@model IEnumerable<ClassTrack.Models.VideoNote>
+@{
+    ViewData["Title"] = "Video Vault";
+    var search = ViewData["Search"] as string;
+    var selectedCourseId = ViewData["CourseId"] as int?;
+    var courses = ViewBag.Courses as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h2 class="fw-bold mb-1">Video Vault</h2>
+        <p class="text-secondary mb-0">A separate collection for lab demos, derivations, and short study clips.</p>
+    </div>
+    <a asp-action="Record" class="btn ct-btn-primary fw-semibold px-3">
+        + Record Video Clip
+    </a>
+</div>
+
+<form asp-action="Index" method="get" class="row g-2 mb-4">
+    <div class="col-md-5">
+        <input type="text" name="search" value="@search" class="form-control ct-input"
+               placeholder="Search video titles, notes, or courses..." />
+    </div>
+    <div class="col-md-4">
+        <select name="courseId" class="form-select ct-input">
+            <option value="">All Courses</option>
+            @foreach (var c in courses)
+            {
+                <option value="@c.Value" selected="@(c.Value == selectedCourseId?.ToString())">@c.Text</option>
+            }
+        </select>
+    </div>
+    <div class="col-auto d-flex gap-2">
+        <button type="submit" class="btn btn-outline-secondary">Filter</button>
+        @if (!string.IsNullOrWhiteSpace(search) || selectedCourseId.HasValue)
+        {
+            <a asp-action="Index" class="btn btn-outline-secondary">Reset</a>
+        }
+    </div>
+</form>
+
+@if (!Model.Any())
+{
+    <div class="card ct-card text-center py-5 px-3">
+        <div class="card-body">
+            <h5 class="fw-semibold mb-2">No video clips yet</h5>
+            <p class="text-secondary small mb-3">
+                @(string.IsNullOrWhiteSpace(search)
+                    ? "Record a lab demonstration or upload a study video clip to keep it organized separately from long lectures."
+                    : $"No videos matched \"{search}\".")
+            </p>
+            <a asp-action="Record" class="btn ct-btn-primary btn-sm px-3">Record First Video</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var video in Model)
+        {
+            <div class="col-md-6 col-lg-4">
+                <div class="card ct-card h-100 shadow-sm overflow-hidden">
+                    <a asp-action="Watch" asp-route-id="@video.Id" class="d-block position-relative bg-black">
+                        @if (!string.IsNullOrEmpty(video.ThumbnailPath))
+                        {
+                            <img src="@video.ThumbnailPath" alt="@video.Title"
+                                 class="w-100" style="height: 170px; object-fit: cover;" />
+                        }
+                        else
+                        {
+                            <div class="d-flex align-items-center justify-content-center text-secondary small"
+                                 style="height: 170px;">
+                                Video Clip
+                            </div>
+                        }
+                        <span class="badge text-bg-dark position-absolute bottom-0 end-0 m-2 font-monospace">
+                            @video.GetFormattedDuration()
+                        </span>
+                    </a>
+
+                    <div class="card-body d-flex flex-column p-4">
+                        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                            @if (video.Course != null)
+                            {
+                                <span class="badge rounded-pill px-2 py-1"
+                                      style="background-color: @video.Course.ColorHex; color: #FFFFFF;">
+                                    @video.Course.Code
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="badge rounded-pill text-bg-secondary">Unassigned</span>
+                            }
+
+                            <form asp-action="TogglePin" asp-route-id="@video.Id" method="post" class="d-inline">
+                                <button type="submit" class="btn btn-sm p-0 border-0 text-secondary">
+                                    @(video.IsPinned ? "Pinned" : "Pin")
+                                </button>
+                            </form>
+                        </div>
+
+                        <h5 class="fw-semibold mb-1">
+                            <a asp-action="Watch" asp-route-id="@video.Id" class="text-decoration-none text-reset">
+                                @video.Title
+                            </a>
+                        </h5>
+                        <div class="small text-secondary mb-3">
+                            @video.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy")
+                        </div>
+
+                        <div class="d-flex gap-2 mt-auto pt-3 border-top border-secondary-subtle">
+                            <a asp-action="Watch" asp-route-id="@video.Id"
+                               class="btn btn-sm ct-btn-primary flex-fill">Watch</a>
+                            <a asp-action="Edit" asp-route-id="@video.Id"
+                               class="btn btn-sm btn-outline-secondary">Edit</a>
+                            <a asp-action="Delete" asp-route-id="@video.Id"
+                               class="btn btn-sm btn-outline-danger">Delete</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}

@@ -1,8 +1,167 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+﻿@model ClassTrack.ViewModels.DashboardViewModel?
+@{
+    ViewData["Title"] = Model != null ? "Dashboard" : "Welcome";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>
+@if (Model == null)
+{
+    <div class="row justify-content-center py-5">
+        <div class="col-lg-8 text-center py-4">
+            <span class="badge rounded-pill px-3 py-2 mb-3 ct-btn-primary">Multimodal Study Workspace</span>
+            <h1 class="display-5 fw-bold mb-3">Capture every lecture, board, and lab demo in one place.</h1>
+            <p class="lead text-secondary mb-4">
+                ClassTrack syncs your lecture audio with timestamped whiteboard snapshots, searchable OCR text,
+                and a dedicated Video Vault—organized by your own courses and custom workspace theme.
+            </p>
+            <div class="d-flex justify-content-center gap-3">
+                <a asp-controller="Account" asp-action="Register" class="btn ct-btn-primary btn-lg px-4 fw-semibold">
+                    Create Free Account
+                </a>
+                <a asp-controller="Account" asp-action="Login" class="btn btn-outline-secondary btn-lg px-4">
+                    Sign In
+                </a>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">Welcome back, @Model.FullName</h2>
+            <p class="text-secondary mb-0">Here is an overview of your personalized study workspace.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a asp-controller="Lectures" asp-action="Capture" class="btn ct-btn-primary btn-sm fw-semibold px-3">
+                + Record Lecture
+            </a>
+            <a asp-controller="Videos" asp-action="Record" class="btn btn-outline-secondary btn-sm fw-semibold px-3">
+                + Record Video
+            </a>
+            <a asp-controller="Courses" asp-action="Create" class="btn btn-outline-secondary btn-sm px-3">
+                + New Course
+            </a>
+        </div>
+    </div>
+
+    <!-- Summary Metric Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card ct-card shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="small text-secondary">Courses</div>
+                    <div class="fs-2 fw-bold">@Model.TotalCourses</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card ct-card shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="small text-secondary">Lectures</div>
+                    <div class="fs-2 fw-bold">@Model.TotalLectures</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card ct-card shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="small text-secondary">Board Snapshots</div>
+                    <div class="fs-2 fw-bold">@Model.TotalSnapshots</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card ct-card shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="small text-secondary">Video Clips</div>
+                    <div class="fs-2 fw-bold">@Model.TotalVideos</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Unified Recent Study Activity (Polymorphism: StudyRecord) -->
+    <div class="card ct-card shadow-sm">
+        <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold mb-0">Recent Study Activity</h5>
+                <div class="d-flex gap-2 small">
+                    <a asp-controller="Lectures" asp-action="Index" class="ct-link text-decoration-none">All Lectures</a>
+                    <span class="text-secondary">&middot;</span>
+                    <a asp-controller="Videos" asp-action="Index" class="ct-link text-decoration-none">Video Vault</a>
+                </div>
+            </div>
+
+            @if (!Model.RecentActivity.Any())
+            {
+                <p class="text-secondary small mb-0">
+                    No recordings yet. Click <strong>+ Record Lecture</strong> or <strong>+ Record Video</strong> above to get started.
+                </p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead>
+                            <tr class="small text-secondary">
+                                <th>Type</th>
+                                <th>Title</th>
+                                <th>Course</th>
+                                <th>Duration</th>
+                                <th>Date</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.RecentActivity)
+                            {
+                                var isLecture = item is ClassTrack.Models.Lecture;
+                                <tr>
+                                    <td>
+                                        <span class="badge @(isLecture ? "text-bg-primary" : "text-bg-info")">
+                                            @item.RecordType
+                                        </span>
+                                    </td>
+                                    <td class="fw-semibold">
+                                        @if (item.IsPinned)
+                                        {
+                                            <span class="badge text-bg-secondary me-1">Pinned</span>
+                                        }
+                                        @item.Title
+                                    </td>
+                                    <td>
+                                        @if (item.Course != null)
+                                        {
+                                            <span class="badge rounded-pill"
+                                                  style="background-color: @item.Course.ColorHex; color: #FFFFFF;">
+                                                @item.Course.Code
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="small text-secondary">—</span>
+                                        }
+                                    </td>
+                                    <td class="font-monospace small">@item.GetFormattedDuration()</td>
+                                    <td class="small text-secondary">@item.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy")</td>
+                                    <td class="text-end">
+                                        @if (isLecture)
+                                        {
+                                            <a asp-controller="Lectures" asp-action="Player" asp-route-id="@item.Id"
+                                               class="btn btn-sm btn-outline-secondary">Open</a>
+                                        }
+                                        else
+                                        {
+                                            <a asp-controller="Videos" asp-action="Watch" asp-route-id="@item.Id"
+                                               class="btn btn-sm btn-outline-secondary">Watch</a>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+}
