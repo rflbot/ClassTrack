@@ -1,5 +1,4 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace ClassTrack.ViewModels
 {
@@ -14,12 +13,13 @@ namespace ClassTrack.ViewModels
         [Display(Name = "Course")]
         public int? CourseId { get; set; }
 
-        [Display(Name = "Video Notes")]
+        [Display(Name = "Study Notes")]
         public string? Notes { get; set; }
 
-        [Display(Name = "Pin to top of Video Vault")]
-        public bool IsPinned { get; set; }
+        [Display(Name = "Transcript")]
+        public string? TranscriptText { get; set; }
 
-        public List<SelectListItem> Courses { get; set; } = new();
+        [Display(Name = "Pin to top")]
+        public bool IsPinned { get; set; }
     }
 }

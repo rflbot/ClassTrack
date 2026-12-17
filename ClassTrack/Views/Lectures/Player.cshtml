@@ -5,6 +5,15 @@
     ViewData["Title"] = Model.Title;
     var defaultSpeed = Convert.ToDouble(ViewData["DefaultPlaybackSpeed"] ?? 1.0);
     var autoOcr = Convert.ToBoolean(ViewData["AutoRunOcr"] ?? false);
+    var audioStreamUrl = !string.IsNullOrEmpty(Model.AudioPath)
+        ? (Url.Action("StreamAudio", "Lectures", new { id = Model.Id }) ?? Url.Content(Model.AudioPath))
+        : "";
+
+    ViewData["TranscriptRecordId"] = Model.Id;
+    ViewData["TranscriptMediaSrc"] = audioStreamUrl;
+    ViewData["TranscriptMediaSelector"] = "#lectureAudio";
+    ViewData["TranscriptUpdateUrl"] = Url.Action("UpdateTranscript", "Lectures") ?? "/Lectures/UpdateTranscript";
+    ViewData["TranscriptText"] = Model.TranscriptText ?? "";
 
     var snapshotsJson = JsonSerializer.Serialize(
         Model.Snapshots.OrderBy(s => s.TimestampSeconds).Select(s => new
@@ -45,9 +54,9 @@
 <!-- Audio & Speed Controls -->
 <div class="card ct-card shadow-sm mb-4">
     <div class="card-body p-4">
-        @if (!string.IsNullOrEmpty(Model.AudioPath))
+        @if (!string.IsNullOrEmpty(audioStreamUrl))
         {
-            <audio id="lectureAudio" controls class="w-100 mb-3" src="@Model.AudioPath"></audio>
+            <audio id="lectureAudio" controls preload="metadata" class="w-100 mb-3" src="@audioStreamUrl"></audio>
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div class="d-flex align-items-center gap-2">
                     <span class="small text-secondary fw-semibold">Speed:</span>
@@ -158,21 +167,18 @@
         </div>
     </div>
 
-    <!-- Right: Notes, Transcript & Snapshot Management -->
+    <!-- Right: Study Notes, Searchable Timestamped Transcript & Snapshot Management -->
     <div class="col-lg-5">
         <div class="card ct-card shadow-sm mb-4">
             <div class="card-body p-4">
                 <h6 class="text-uppercase text-secondary fw-semibold small mb-2">Study Notes</h6>
-                <p class="small mb-4" style="white-space: pre-wrap;">@(string.IsNullOrWhiteSpace(Model.Notes) ? "No study notes added." : Model.Notes)</p>
-
-                <hr class="border-secondary-subtle" />
-
-                <h6 class="text-uppercase text-secondary fw-semibold small mb-2">Lecture Transcript</h6>
-                <div class="small text-secondary p-3 rounded border border-secondary-subtle"
-                     style="max-height: 260px; overflow-y: auto; white-space: pre-wrap;">
-                    @(string.IsNullOrWhiteSpace(Model.TranscriptText) ? "No transcript recorded." : Model.TranscriptText)
-                </div>
+                <p class="small mb-0" style="white-space: pre-wrap;">@(string.IsNullOrWhiteSpace(Model.Notes) ? "No study notes added." : Model.Notes)</p>
             </div>
+        </div>
+
+        <!-- Searchable + Clickable-Timestamp Transcript Panel -->
+        <div class="mb-4">
+            <partial name="_TranscriptPanel" />
         </div>
 
         @if (Model.Snapshots.Any())
@@ -220,4 +226,5 @@
         };
     </script>
     <script src="~/js/lecture-player.js" asp-append-version="true"></script>
+    <script src="~/js/video-transcript.js" asp-append-version="true"></script>
 }

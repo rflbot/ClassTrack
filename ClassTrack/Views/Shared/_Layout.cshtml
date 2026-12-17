@@ -8,6 +8,7 @@
     var theme = string.Equals(currentUser?.ThemePreference, "dark", StringComparison.OrdinalIgnoreCase)
         ? "dark"
         : "light";
+    var themeColor = theme == "dark" ? "#0E1117" : "#FFFFFF";
     var accent = !string.IsNullOrWhiteSpace(currentUser?.AccentColor)
         ? currentUser.AccentColor
         : "#3B82F6";
@@ -57,14 +58,15 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="@(theme == "dark" ? "#0E1117" : "#FFFFFF")" />
+    <meta name="theme-color" content="@themeColor" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="ClassTrack" />
     <title>@pageTitle — ClassTrack</title>
-    <link rel="icon" type="image/svg+xml" href="~/images/logo.svg" />
-    <link rel="apple-touch-icon" href="~/images/logo.svg" />
-    <link rel="manifest" href="~/manifest.json" />
+    <link rel="icon" type="image/png" sizes="192x192" href="~/images/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="~/images/icon-192.png" />
+    <link rel="manifest" href="~/manifest.json" crossorigin="use-credentials" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -77,10 +79,8 @@
     @if (isAuth)
     {
         <div class="ct-shell">
-            <!-- Mobile Sidebar Backdrop -->
             <div class="ct-sidebar-backdrop" id="ctSidebarBackdrop"></div>
 
-            <!-- Persistent Left Sidebar -->
             <aside class="ct-sidebar" id="ctSidebar" aria-label="Primary Navigation">
                 <div class="ct-sidebar-header">
                     <a class="ct-brand" asp-controller="Home" asp-action="Index">
@@ -96,7 +96,10 @@
                                 <line x1="16" y1="9.5" x2="16" y2="14.5" stroke="currentColor" stroke-width="2" />
                             </svg>
                         </span>
-                        <span class="ct-brand-text">ClassTrack</span>
+                        <span class="ct-brand-stack">
+                            <span class="ct-brand-text">Class<span class="ct-brand-accent">Track</span></span>
+                            <span class="ct-brand-tagline">Study Workspace</span>
+                        </span>
                     </a>
                     <button type="button" class="ct-icon-btn d-lg-none" id="ctSidebarClose" aria-label="Close navigation">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -106,7 +109,6 @@
                     </button>
                 </div>
 
-                <!-- Quick Capture Primary Action -->
                 <div class="ct-sidebar-cta">
                     <div class="dropdown w-100">
                         <button class="btn ct-btn-accent w-100 d-flex align-items-center justify-content-between" type="button" data-bs-toggle="dropdown" aria-expanded="false">
@@ -156,7 +158,6 @@
                     </div>
                 </div>
 
-                <!-- Grouped Navigation -->
                 <nav class="ct-nav">
                     <div class="ct-nav-section">
                         <div class="ct-nav-label">Workspace</div>
@@ -218,7 +219,6 @@
                     </div>
                 </nav>
 
-                <!-- User Profile & Settings Footer -->
                 <div class="ct-sidebar-footer">
                     <a class="@NavClass("Account", "Settings") mb-2" asp-controller="Account" asp-action="Settings">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -248,9 +248,7 @@
                 </div>
             </aside>
 
-            <!-- Main Workspace Column -->
             <div class="ct-main-wrap">
-                <!-- Sticky Top Command Bar -->
                 <header class="ct-topbar">
                     <div class="d-flex align-items-center gap-3 min-w-0">
                         <button type="button" class="ct-icon-btn d-lg-none" id="ctSidebarOpen" aria-label="Open navigation">
@@ -263,7 +261,6 @@
                         <div class="ct-breadcrumb-title text-truncate">@pageTitle</div>
                     </div>
 
-                    <!-- Global Quick Search (Press '/' to focus) -->
                     <form class="ct-global-search d-none d-md-flex" asp-controller="Lectures" asp-action="Index" method="get">
                         <svg class="ct-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="11" cy="11" r="8" />
@@ -274,13 +271,12 @@
                     </form>
 
                     <div class="d-flex align-items-center gap-2">
-                        <a class="btn btn-sm ct-btn-ghost d-none d-sm-inline-flex align-items-center gap-1" asp-controller="Lectures" asp-action="Capture">
+                        <a class="btn btn-sm ct-btn-ghost d-none d-sm-inline-flex align-items-center gap-2" asp-controller="Lectures" asp-action="Capture">
                             <span class="ct-rec-dot"></span> Capture
                         </a>
                     </div>
                 </header>
 
-                <!-- Content Container -->
                 <main class="ct-content" role="main">
                     @if (!string.IsNullOrWhiteSpace(successMsg))
                     {
@@ -300,7 +296,6 @@
                     @RenderBody()
                 </main>
 
-                <!-- Mobile Bottom App Bar (Visible on Phones & Tablets < 992px) -->
                 <nav class="ct-mobile-nav d-lg-none" aria-label="Mobile Navigation">
                     <a class="@MobileNavClass("Home")" asp-controller="Home" asp-action="Index">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -349,7 +344,6 @@
     }
     else
     {
-        <!-- Clean Public / Auth Shell -->
         <div class="ct-public-shell">
             <header class="ct-public-header">
                 <div class="container d-flex align-items-center justify-content-between">
@@ -366,7 +360,10 @@
                                 <line x1="16" y1="9.5" x2="16" y2="14.5" stroke="currentColor" stroke-width="2" />
                             </svg>
                         </span>
-                        <span class="ct-brand-text">ClassTrack</span>
+                        <span class="ct-brand-stack">
+                            <span class="ct-brand-text">Class<span class="ct-brand-accent">Track</span></span>
+                            <span class="ct-brand-tagline">Lecture Capture &amp; Study Workspace</span>
+                        </span>
                     </a>
                     <div class="d-flex align-items-center gap-2">
                         <a class="btn btn-sm ct-btn-ghost" asp-controller="Account" asp-action="Login">Sign In</a>
@@ -406,7 +403,7 @@
             const closeBtn = document.getElementById('ctSidebarClose');
             const searchInput = document.getElementById('ctGlobalSearch');
 
-            function toggleSidebar(open) {
+            function toggleSidebar(open = false) {
                 if (!sidebar || !backdrop) return;
                 sidebar.classList.toggle('is-open', open);
                 backdrop.classList.toggle('is-open', open);
@@ -431,6 +428,53 @@
             if ('serviceWorker' in navigator) {
                 navigator.serviceWorker.register('/sw.js').catch(() => { });
             }
+        })();
+    </script>
+    <script>
+        (function () {
+            const eyeOpen = `
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                </svg>`;
+
+            const eyeOff = `
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                </svg>`;
+
+            document.addEventListener('DOMContentLoaded', () => {
+                document.querySelectorAll('input[type="password"]').forEach((el) => {
+                    if (!(el instanceof HTMLInputElement)) return;
+                    const input = el;
+                    const parent = input.parentNode;
+                    if (!parent || input.closest('.ct-password-wrap')) return;
+
+                    const wrapper = document.createElement('div');
+                    wrapper.className = 'ct-password-wrap';
+                    parent.insertBefore(wrapper, input);
+                    wrapper.appendChild(input);
+
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'ct-password-toggle';
+                    btn.setAttribute('aria-label', 'Show password');
+                    btn.setAttribute('aria-pressed', 'false');
+                    btn.innerHTML = eyeOpen;
+
+                    btn.addEventListener('click', () => {
+                        const showing = input.type === 'text';
+                        input.type = showing ? 'password' : 'text';
+                        btn.innerHTML = showing ? eyeOpen : eyeOff;
+                        btn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+                        btn.setAttribute('aria-pressed', String(!showing));
+                    });
+
+                    wrapper.appendChild(btn);
+                });
+            });
         })();
     </script>
     @await RenderSectionAsync("Scripts", required: false)

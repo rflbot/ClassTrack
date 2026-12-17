@@ -11,6 +11,8 @@ namespace ClassTrack.Models
         [StringLength(300)]
         public string? ThumbnailPath { get; set; }
 
+        public string? TranscriptText { get; set; }
+
         public override string RecordType => "Video Clip";
     }
 }
