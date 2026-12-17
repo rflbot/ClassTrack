@@ -1,0 +1,104 @@
+﻿@{
+    ViewData["Title"] = "Record Video Clip";
+    var courses = ViewBag.Courses as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2 class="fw-bold mb-1">Record Video Clip</h2>
+        <p class="text-secondary mb-0">Capture a live video demonstration or upload a clip directly into your Video Vault.</p>
+    </div>
+    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Back to Video Vault</a>
+</div>
+
+<form id="videoForm" class="row g-4">
+    @Html.AntiForgeryToken()
+
+    <!-- Left: Metadata & Upload Fallback -->
+    <div class="col-lg-5">
+        <div class="card ct-card shadow-sm h-100">
+            <div class="card-body p-4">
+                <h6 class="text-uppercase text-secondary fw-semibold small mb-3">1. Clip Details</h6>
+
+                <div class="mb-3">
+                    <label for="videoTitle" class="form-label small fw-semibold">Video Title *</label>
+                    <input type="text" id="videoTitle" class="form-control ct-input"
+                           placeholder="e.g., Logic Gate Breadboard Demo" required />
+                </div>
+
+                <div class="mb-3">
+                    <label for="videoCourse" class="form-label small fw-semibold">Course</label>
+                    <select id="videoCourse" class="form-select ct-input">
+                        <option value="">-- Unassigned --</option>
+                        @foreach (var c in courses)
+                        {
+                            <option value="@c.Value">@c.Text</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="mb-4">
+                    <label for="videoNotes" class="form-label small fw-semibold">Notes</label>
+                    <textarea id="videoNotes" rows="4" class="form-control ct-input"
+                              placeholder="Key steps shown in this video..."></textarea>
+                </div>
+
+                <hr class="my-4 border-secondary-subtle" />
+
+                <div class="mb-4">
+                    <label for="videoUploadFallback" class="form-label small text-secondary">
+                        Or upload an existing video file (MP4 / WebM):
+                    </label>
+                    <input type="file" id="videoUploadFallback" accept="video/*" class="form-control form-control-sm ct-input" />
+                </div>
+
+                <div id="videoSaveError" class="alert alert-danger py-2 small d-none"></div>
+
+                <button type="submit" id="btnSaveVideo" class="btn ct-btn-primary w-100 py-2 fw-semibold">
+                    Save to Video Vault
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right: Live Camera + Recorder -->
+    <div class="col-lg-7">
+        <div class="card ct-card shadow-sm h-100">
+            <div class="card-body p-4 d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6 class="text-uppercase text-secondary fw-semibold small mb-0">2. Camera &amp; Microphone Recorder</h6>
+                    <div class="d-flex align-items-center gap-2">
+                        <span id="videoTimer" class="badge text-bg-secondary font-monospace fs-6">00:00</span>
+                        <span id="videoStatus" class="badge text-bg-secondary">Idle</span>
+                    </div>
+                </div>
+
+                <div class="ratio ratio-16x9 bg-black rounded overflow-hidden mb-3 border border-secondary-subtle position-relative">
+                    <video id="liveVideoPreview" autoplay playsinline muted class="w-100 h-100 object-fit-cover d-none"></video>
+                    <video id="recordedPlayback" controls playsinline class="w-100 h-100 d-none"></video>
+                    <div id="videoPlaceholder" class="d-flex flex-column justify-content-center align-items-center text-secondary p-3 text-center">
+                        <div class="fw-semibold mb-1">Camera Ready</div>
+                        <div class="small">Click "Enable Camera" to preview and record, or upload a video file on the left.</div>
+                    </div>
+                </div>
+                <canvas id="thumbCanvas" class="d-none"></canvas>
+
+                <div class="d-flex flex-wrap gap-2 mt-auto">
+                    <button type="button" id="btnInitVideoCam" class="btn btn-outline-secondary flex-fill">
+                        Enable Camera
+                    </button>
+                    <button type="button" id="btnStartVideo" class="btn ct-btn-primary flex-fill fw-semibold" disabled>
+                        Start Recording
+                    </button>
+                    <button type="button" id="btnStopVideo" class="btn btn-danger flex-fill fw-semibold" disabled>
+                        Stop
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <script src="~/js/video-capture.js" asp-append-version="true"></script>
+}

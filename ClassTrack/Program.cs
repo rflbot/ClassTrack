@@ -30,19 +30,21 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.AccessDeniedPath = "/Account/Login";
 });
 
-// 3. Allow up to 250 MB uploads for lecture audio & video recordings
+// 3. Allow up to 2 GB uploads for full-length lecture & video recordings
+const long maxUploadBytes = 2_147_483_648L; // 2 GB
 builder.Services.Configure<FormOptions>(options =>
 {
-    options.MultipartBodyLengthLimit = 262_144_000;
+    options.MultipartBodyLengthLimit = maxUploadBytes;
 });
 builder.WebHost.ConfigureKestrel(options =>
 {
-    options.Limits.MaxRequestBodySize = 262_144_000;
+    options.Limits.MaxRequestBodySize = maxUploadBytes;
 });
 
 // Register Repositories (Dependency Inversion Principle)
 builder.Services.AddScoped<ICourseRepository, CourseRepository>();
 builder.Services.AddScoped<ILectureRepository, LectureRepository>();
+builder.Services.AddScoped<IVideoNoteRepository, VideoNoteRepository>();
 
 builder.Services.AddControllersWithViews();
 builder.Services.AddControllersWithViews();

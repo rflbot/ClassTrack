@@ -1,0 +1,88 @@
+﻿@using System.Globalization
+@model ClassTrack.Models.VideoNote
+@{
+    ViewData["Title"] = Model.Title;
+    var defaultSpeed = Convert.ToDouble(ViewData["DefaultPlaybackSpeed"] ?? 1.0);
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+        <div class="d-flex align-items-center gap-2 mb-1">
+            @if (Model.Course != null)
+            {
+                <span class="badge rounded-pill px-2 py-1"
+                      style="background-color: @Model.Course.ColorHex; color: #FFFFFF;">
+                    @Model.Course.Code
+                </span>
+            }
+            <span class="small text-secondary">
+                @Model.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy h:mm tt")
+            </span>
+        </div>
+        <h2 class="fw-bold mb-0">@Model.Title</h2>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-secondary">Edit</a>
+        <a asp-action="Delete" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-danger">Delete</a>
+        <a asp-action="Index" class="btn btn-sm btn-outline-secondary">Back to Vault</a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card ct-card shadow-sm overflow-hidden">
+            <div class="bg-black">
+                <video id="vaultVideoPlayer" controls playsinline class="w-100" style="max-height: 520px;"
+                       src="@Model.VideoPath" poster="@Model.ThumbnailPath"></video>
+            </div>
+            <div class="card-body p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="small text-secondary fw-semibold">Speed:</span>
+                    @foreach (var spd in new[] { 0.75, 1.0, 1.25, 1.5, 1.75, 2.0 })
+                    {
+                        var spdStr = spd.ToString("0.##", CultureInfo.InvariantCulture);
+                        <button type="button" class="btn btn-sm btn-outline-secondary ct-vspeed-btn" data-speed="@spdStr">
+                            @(spdStr)x
+                        </button>
+                    }
+                </div>
+                <span class="small text-secondary">
+                    Duration: <strong class="font-monospace">@Model.GetFormattedDuration()</strong>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card ct-card shadow-sm h-100">
+            <div class="card-body p-4">
+                <h6 class="text-uppercase text-secondary fw-semibold small mb-3">Video Notes</h6>
+                <p class="small mb-0" style="white-space: pre-wrap;">@(string.IsNullOrWhiteSpace(Model.Notes) ? "No notes added for this video clip." : Model.Notes)</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const player = document.getElementById('vaultVideoPlayer');
+        const defaultSpeed = @defaultSpeed.ToString("0.##", CultureInfo.InvariantCulture);
+        if (player) {
+            player.playbackRate = defaultSpeed;
+            document.querySelectorAll('.ct-vspeed-btn').forEach(btn => {
+                const spd = parseFloat(btn.dataset.speed);
+                if (Math.abs(spd - defaultSpeed) < 0.01) {
+                    btn.classList.replace('btn-outline-secondary', 'ct-btn-primary');
+                }
+                btn.addEventListener('click', () => {
+                    player.playbackRate = spd;
+                    document.querySelectorAll('.ct-vspeed-btn').forEach(b => {
+                        b.classList.remove('ct-btn-primary');
+                        b.classList.add('btn-outline-secondary');
+                    });
+                    btn.classList.replace('btn-outline-secondary', 'ct-btn-primary');
+                });
+            });
+        }
+    </script>
+}
