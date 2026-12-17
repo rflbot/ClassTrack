@@ -1,0 +1,127 @@
+﻿@model ClassTrack.ViewModels.SettingsViewModel
+@{
+    ViewData["Title"] = "Workspace Customization";
+    var presets = new (string Name, string Hex)[]
+    {
+        ("Indigo", "#4F46E5"),
+        ("Violet", "#7C3AED"),
+        ("Cyan", "#06B6D4"),
+        ("Emerald", "#10B981"),
+        ("Rose", "#F43F5E"),
+        ("Amber", "#F59E0B")
+    };
+}
+
+<div class="row justify-content-center py-4">
+    <div class="col-lg-8">
+        <div class="mb-4">
+            <h2 class="fw-bold mb-1">Workspace Customization</h2>
+            <p class="text-secondary mb-0">Personalize your theme, accent color, playback defaults, and OCR automation.</p>
+        </div>
+
+        <form asp-action="Settings" method="post" class="card ct-card shadow-sm">
+            <div class="card-body p-4">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small"></div>
+
+                <!-- Profile -->
+                <h6 class="text-uppercase text-secondary fw-semibold small mb-3">Profile</h6>
+                <div class="mb-4">
+                    <label asp-for="FullName" class="form-label small fw-semibold"></label>
+                    <input asp-for="FullName" class="form-control ct-input" />
+                    <span asp-validation-for="FullName" class="text-danger small"></span>
+                </div>
+
+                <hr class="my-4 border-secondary-subtle" />
+
+                <!-- Appearance -->
+                <h6 class="text-uppercase text-secondary fw-semibold small mb-3">Appearance</h6>
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label asp-for="ThemePreference" class="form-label small fw-semibold"></label>
+                        <select asp-for="ThemePreference" class="form-select ct-input">
+                            <option value="dark">City Nights (Dark)</option>
+                            <option value="light">Clean Paper (Light)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="AccentColor" class="form-label small fw-semibold"></label>
+                        <div class="d-flex align-items-center gap-2">
+                            <input type="color" id="accentColorPicker" value="@Model.AccentColor"
+                                   class="form-control form-control-color ct-input" title="Pick custom accent color" />
+                            <input asp-for="AccentColor" id="accentColorHex" class="form-control ct-input font-monospace" />
+                        </div>
+                        <span asp-validation-for="AccentColor" class="text-danger small"></span>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <span class="d-block small text-secondary mb-2">Quick Accent Presets</span>
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach (var p in presets)
+                        {
+                            <button type="button"
+                                    class="btn btn-sm ct-swatch-btn"
+                                    data-hex="@p.Hex"
+                                    style="border-color: @p.Hex;">
+                                <span class="ct-swatch-dot" style="background-color: @p.Hex;"></span>
+                                @p.Name
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                <hr class="my-4 border-secondary-subtle" />
+
+                <!-- Study & Capture Defaults -->
+                <h6 class="text-uppercase text-secondary fw-semibold small mb-3">Study &amp; Capture Defaults</h6>
+                <div class="row g-3 align-items-center mb-4">
+                    <div class="col-md-6">
+                        <label asp-for="DefaultPlaybackSpeed" class="form-label small fw-semibold"></label>
+                        <select asp-for="DefaultPlaybackSpeed" class="form-select ct-input">
+                            <option value="0.75">0.75x (Slow)</option>
+                            <option value="1">1.0x (Normal)</option>
+                            <option value="1.25">1.25x</option>
+                            <option value="1.5">1.5x (Fast Review)</option>
+                            <option value="1.75">1.75x</option>
+                            <option value="2">2.0x (Speed Review)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6 pt-md-4">
+                        <div class="form-check form-switch">
+                            <input asp-for="AutoRunOcr" class="form-check-input" />
+                            <label asp-for="AutoRunOcr" class="form-check-label small fw-semibold"></label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2">
+                    <a asp-controller="Home" asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+                    <button type="submit" class="btn ct-btn-primary px-4 fw-semibold">Save Preferences</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        const picker = document.getElementById('accentColorPicker');
+        const hexInput = document.getElementById('accentColorHex');
+
+        function previewAccent(hex) {
+            picker.value = hex;
+            hexInput.value = hex.toUpperCase();
+            document.documentElement.style.setProperty('--ct-accent', hex);
+        }
+
+        picker.addEventListener('input', () => previewAccent(picker.value));
+        hexInput.addEventListener('input', () => {
+            if (/^#[0-9A-Fa-f]{6}$/.test(hexInput.value)) previewAccent(hexInput.value);
+        });
+
+        document.querySelectorAll('.ct-swatch-btn').forEach(btn => {
+            btn.addEventListener('click', () => previewAccent(btn.dataset.hex));
+        });
+    </script>
+}
